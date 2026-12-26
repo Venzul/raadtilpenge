@@ -180,6 +180,13 @@ export type WeeklyStaple = {
   customPrice: number | null;
 };
 
+export type ExtraPurchase = {
+  id: string;
+  name: string;
+  quantity: number;
+  customPrice: number | null;
+};
+
 export type MadplanState = {
   version: 2;
   storeIds: StoreId[];
@@ -196,6 +203,8 @@ export type MadplanState = {
   eatenDays: WeekdayId[];
   eatenRecords: EatenRecords;
   weeklyStaples: WeeklyStaple[];
+  extraPurchases: ExtraPurchase[];
+  planDays: number;
   updatedAt?: string;
 };
 
@@ -224,6 +233,7 @@ export type ShoppingRow = {
   priceKind: ShoppingPriceKind;
   staple: boolean;
   weeklyStaple: boolean;
+  extraPurchase: boolean;
   cheapestStoreLabel: string;
   cheapestStoreId: StoreId | null;
   cheapestStoreIds: StoreId[];

@@ -129,6 +129,20 @@ const PRICE_CATALOG: PriceEntry[] = [
   { aliases: ["kaffe"], cheapestKr: 32 },
   { aliases: ["chips"], cheapestKr: 14 },
   { aliases: ["chokolade"], cheapestKr: 16 },
+
+  // Household extras
+  { aliases: ["toiletpapir", "wc-papir", "wc papir", "toiletpapir"], cheapestKr: 31 },
+  { aliases: ["køkkenrulle", "køkkenruller", "køkken rulle"], cheapestKr: 22 },
+  { aliases: ["opvasketabs", "opvasketabletter", "opvasketabs"], cheapestKr: 43 },
+  { aliases: ["opvaskemiddel"], cheapestKr: 18 },
+  { aliases: ["vaskemiddel", "vaskepulver"], cheapestKr: 40 },
+  { aliases: ["skyllemiddel"], cheapestKr: 22 },
+  { aliases: ["håndsæbe", "handsaebe", "hånd sæbe"], cheapestKr: 16 },
+  { aliases: ["bleer", "ble"], cheapestKr: 79 },
+  { aliases: ["tandpasta"], cheapestKr: 14 },
+  { aliases: ["shampoo"], cheapestKr: 18 },
+  { aliases: ["affaldsposer", "skraldeposer"], cheapestKr: 16 },
+  { aliases: ["rengøring", "universalrengøring"], cheapestKr: 18 },
 ];
 
 const ALIAS_INDEX = PRICE_CATALOG.flatMap((entry) =>

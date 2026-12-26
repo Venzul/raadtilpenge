@@ -7,6 +7,7 @@ import type { WeekdayId } from "./types";
 type DayMoveControlsProps = {
   dayId: WeekdayId;
   dayLabel: string;
+  days?: Array<{ id: WeekdayId; label: string }>;
   onMove: (to: WeekdayId) => void;
 };
 
@@ -19,11 +20,12 @@ function stopMoveEvent(
 export default function DayMoveControls({
   dayId,
   dayLabel,
+  days = WEEKDAYS,
   onMove,
 }: DayMoveControlsProps) {
-  const index = WEEKDAYS.findIndex((day) => day.id === dayId);
-  const previousDay = index > 0 ? WEEKDAYS[index - 1] : null;
-  const nextDay = index >= 0 && index < WEEKDAYS.length - 1 ? WEEKDAYS[index + 1] : null;
+  const index = days.findIndex((day) => day.id === dayId);
+  const previousDay = index > 0 ? days[index - 1] : null;
+  const nextDay = index >= 0 && index < days.length - 1 ? days[index + 1] : null;
 
   return (
     <div
@@ -74,7 +76,7 @@ export default function DayMoveControls({
           }}
         >
           <option value="">Flyt til…</option>
-          {WEEKDAYS.filter((day) => day.id !== dayId).map((day) => (
+          {days.filter((day) => day.id !== dayId).map((day) => (
             <option key={day.id} value={day.id}>
               {day.label}
             </option>

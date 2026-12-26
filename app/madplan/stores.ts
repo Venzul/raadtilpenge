@@ -1,9 +1,64 @@
 import type { StoreId, StoreOption } from "./types";
 
 export type StoreFlyer = {
-  releaseLabel: string;
+  /** Weekday the current flyer starts: 0 = Sunday … 6 = Saturday. */
+  releaseWeekday: number;
   flyerUrl: string;
 };
+
+const SHORT_WEEKDAYS = ["søn", "man", "tir", "ons", "tor", "fre", "lør"] as const;
+
+type CalendarDay = {
+  year: number;
+  month: number;
+  day: number;
+};
+
+function copenhagenDay(now = new Date()): CalendarDay {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Copenhagen",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(now);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value);
+  return {
+    year: value("year"),
+    month: value("month"),
+    day: value("day"),
+  };
+}
+
+function weekdayOf(day: CalendarDay): number {
+  return new Date(Date.UTC(day.year, day.month - 1, day.day)).getUTCDay();
+}
+
+function addCalendarDays(day: CalendarDay, days: number): CalendarDay {
+  const next = new Date(Date.UTC(day.year, day.month - 1, day.day + days));
+  return {
+    year: next.getUTCFullYear(),
+    month: next.getUTCMonth() + 1,
+    day: next.getUTCDate(),
+  };
+}
+
+function formatDayMonth(day: CalendarDay): string {
+  return `${day.day}/${day.month}`;
+}
+
+export function flyerValidityLabel(
+  releaseWeekday: number,
+  now = new Date(),
+): string {
+  const today = copenhagenDay(now);
+  const daysSinceStart = (weekdayOf(today) - releaseWeekday + 7) % 7;
+  const currentStart = addCalendarDays(today, -daysSinceStart);
+  const validThrough = addCalendarDays(currentStart, 6);
+  const nextStart = addCalendarDays(currentStart, 7);
+  const weekday = SHORT_WEEKDAYS[releaseWeekday] ?? "";
+  return `Gælder t.o.m. ${formatDayMonth(validThrough)} · Ny avis ${weekday} ${formatDayMonth(nextStart)}`;
+}
 
 export const STORES: StoreOption[] = [
   { id: "rema1000", label: "Rema 1000" },
@@ -25,63 +80,63 @@ export const STORES: StoreOption[] = [
 
 export const STORE_FLYERS: Record<StoreId, StoreFlyer> = {
   rema1000: {
-    releaseLabel: "Ny avis søndag",
+    releaseWeekday: 0,
     flyerUrl: "https://rema1000.dk/avis",
   },
   superbrugsen: {
-    releaseLabel: "Ny avis fredag",
+    releaseWeekday: 5,
     flyerUrl: "https://superbrugsen.coop.dk/avis/",
   },
   kvickly: {
-    releaseLabel: "Ny avis fredag",
+    releaseWeekday: 5,
     flyerUrl: "https://kvickly.coop.dk/avis/",
   },
   netto: {
-    releaseLabel: "Ny avis lørdag",
+    releaseWeekday: 6,
     flyerUrl: "https://netto.dk/netto-avisen/",
   },
   lidl: {
-    releaseLabel: "Ny avis søndag",
+    releaseWeekday: 0,
     flyerUrl: "https://www.lidl.dk/tilbudsavis",
   },
   nemlig: {
-    releaseLabel: "Nye tilbud mandag",
+    releaseWeekday: 1,
     flyerUrl: "https://www.nemlig.com/tilbud",
   },
   foetex: {
-    releaseLabel: "Ny avis fredag",
+    releaseWeekday: 5,
     flyerUrl: "https://www.foetex.dk/foetex-avis/",
   },
   bilka: {
-    releaseLabel: "Ny avis fredag",
+    releaseWeekday: 5,
     flyerUrl: "https://www.bilka.dk/bilkaavisen/",
   },
   meny: {
-    releaseLabel: "Ny avis fredag",
+    releaseWeekday: 5,
     flyerUrl: "https://meny.dk/ugensavis",
   },
   "365discount": {
-    releaseLabel: "Ny avis fredag",
+    releaseWeekday: 5,
     flyerUrl: "https://365discount.coop.dk/365avis/",
   },
   spar: {
-    releaseLabel: "Ny avis fredag",
+    releaseWeekday: 5,
     flyerUrl: "https://spar.dk/ugensavis",
   },
   minkobmand: {
-    releaseLabel: "Ny avis fredag",
+    releaseWeekday: 5,
     flyerUrl: "https://www.minkobmand.dk/ugensavis",
   },
   lovbjerg: {
-    releaseLabel: "Ny avis fredag",
+    releaseWeekday: 5,
     flyerUrl: "https://www.lovbjerg.dk/avis/denne-uges-avis",
   },
   brugsen: {
-    releaseLabel: "Ny avis fredag",
+    releaseWeekday: 5,
     flyerUrl: "https://brugsen.coop.dk/avis/",
   },
   abclavpris: {
-    releaseLabel: "Ny avis onsdag",
+    releaseWeekday: 3,
     flyerUrl: "https://www.abc-lavpris.dk/",
   },
 };

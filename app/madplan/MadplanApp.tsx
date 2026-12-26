@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { busyNoteForDay } from "./calendar";
+import { busyNoteForDay, plannedWeekInfo } from "./calendar";
 import DayMoveControls from "./DayMoveControls";
 import DishHealthBadge from "./DishHealthBadge";
 import FreezerBoard from "./FreezerBoard";
@@ -12,12 +12,15 @@ import MadplanNav from "./MadplanNav";
 import RecipeFilterBar from "./RecipeFilterBar";
 import RecipeSheet from "./RecipeSheet";
 import SyncStatusBadge from "./SyncStatusBadge";
+import ExtraPurchasesBoard from "./ExtraPurchasesBoard";
 import WeeklyStaplesBoard from "./WeeklyStaplesBoard";
 import {
   WEEKDAYS,
   DEFAULT_RECIPE_FILTER,
+  activeWeekdays,
   applySuggestions,
   buildShoppingRows,
+  clampPlanDays,
   dishFreezerMatch,
   eatPlannedDish,
   uneatPlannedDish,
@@ -25,6 +28,7 @@ import {
   freezerKeyLabel,
   freezerUsageLabel,
   healthForDishes,
+  isActivePlanDay,
   weekHealthExplanation,
   isQuickDish,
   matchingPlannerDishes,
@@ -34,6 +38,7 @@ import {
   recipeFilterIsActive,
   retterQuery,
   selectedDishes,
+  setPlanDays,
   shoppingListPlainText,
   shoppingTotals,
   suggestionSlotsNeeded,
@@ -44,9 +49,14 @@ import { storeGroupLabel } from "./cheapest-store";
 import { averageNutrition } from "./nutrition";
 import { formatCaKr } from "./price-estimate";
 import { dishMap, plannerDishes, suggestionReason } from "./recipes";
-import { OFFERS_VALID, PLAN_PERIOD, PLAN_SERVINGS, VERIFIED_OFFERS } from "./offers";
+import { OFFERS_VALID, PLAN_SERVINGS, VERIFIED_OFFERS } from "./offers";
 import { downloadJson, parseState, saveMadplan } from "./storage";
-import { DEFAULT_STORE_IDS, STORE_FLYERS, STORES } from "./stores";
+import {
+  DEFAULT_STORE_IDS,
+  STORE_FLYERS,
+  STORES,
+  flyerValidityLabel,
+} from "./stores";
 import { mp } from "./theme";
 import type {
   Dish,
@@ -55,12 +65,16 @@ import type {
   StoreId,
   WeekdayId,
   WeeklyStaple,
+  ExtraPurchase,
 } from "./types";
 import { useMadplanState } from "./useMadplanState";
 
 function groupedBuyRows(rows: ReturnType<typeof buildShoppingRows>) {
   const groups = new Map<string, typeof rows>();
-  for (const row of rows.filter((entry) => !isShoppingRowOnHand(entry))) {
+  for (const row of rows.filter(
+    (entry) =>
+      !isShoppingRowOnHand(entry) && !entry.weeklyStaple && !entry.extraPurchase,
+  )) {
     const keys =
       row.cheapestStoreIds.length > 0
         ? row.cheapestStoreIds.map((id) => storeGroupLabel(id))
@@ -72,10 +86,6 @@ function groupedBuyRows(rows: ReturnType<typeof buildShoppingRows>) {
     }
   }
   return [...groups.entries()];
-}
-
-function weekdayBadge(label: string) {
-  return label.slice(0, 3).toUpperCase();
 }
 
 const DayDishSelect = memo(
@@ -261,9 +271,12 @@ export default function MadplanApp() {
     };
   }, []);
 
+  const planDays = clampPlanDays(state.planDays);
+  const plannedDays = useMemo(() => activeWeekdays(planDays), [planDays]);
+  const weekInfo = useMemo(() => plannedWeekInfo(), []);
   const dishes = useMemo(
-    () => selectedDishes(state.week, state.recipes),
-    [state.week, state.recipes],
+    () => selectedDishes(state.week, state.recipes, planDays),
+    [state.week, state.recipes, planDays],
   );
   const rows = useMemo(
     () =>
@@ -274,6 +287,8 @@ export default function MadplanApp() {
         state.recipes,
         state.pantry,
         state.weeklyStaples,
+        planDays,
+        state.extraPurchases,
       ),
     [
       state.week,
@@ -282,6 +297,8 @@ export default function MadplanApp() {
       state.recipes,
       state.pantry,
       state.weeklyStaples,
+      planDays,
+      state.extraPurchases,
     ],
   );
   const totals = useMemo(() => shoppingTotals(rows), [rows]);
@@ -359,6 +376,11 @@ export default function MadplanApp() {
   const recipeDayLabel =
     WEEKDAYS.find((day) => day.id === recipeDay)?.label ?? "";
   const buyRows = rows.filter((row) => !isShoppingRowOnHand(row));
+  const recipeBuyRows = buyRows.filter(
+    (row) => !row.weeklyStaple && !row.extraPurchase,
+  );
+  const weeklyBuyRows = buyRows.filter((row) => row.weeklyStaple);
+  const extraBuyRows = buyRows.filter((row) => row.extraPurchase);
   const onHandRows = rows.filter(isShoppingRowOnHand);
 
   function persist(next: MadplanState, syncUrl = true) {
@@ -419,6 +441,9 @@ export default function MadplanApp() {
 
   function moveDish(from: WeekdayId, to: WeekdayId) {
     if (from === to) return;
+    if (!isActivePlanDay(from, planDays) || !isActivePlanDay(to, planDays)) {
+      return;
+    }
     const fromLabel = WEEKDAYS.find((day) => day.id === from)?.label ?? from;
     const toLabel = WEEKDAYS.find((day) => day.id === to)?.label ?? to;
     const swapped = Boolean(state.week[from] && state.week[to]);
@@ -458,6 +483,14 @@ export default function MadplanApp() {
 
   function updateWeeklyStaples(weeklyStaples: WeeklyStaple[]) {
     persist({ ...state, weeklyStaples, recipeFilter }, false);
+  }
+
+  function updatePlanDays(nextDays: number) {
+    persist(setPlanDays({ ...state, recipeFilter }, nextDays), false);
+  }
+
+  function updateExtraPurchases(extraPurchases: ExtraPurchase[]) {
+    persist({ ...state, extraPurchases, recipeFilter }, false);
   }
 
   function updateRecipeFilter(nextFilter: RecipeFilter) {
@@ -504,6 +537,7 @@ export default function MadplanApp() {
         health,
         state.recipes,
         listView === "store",
+        planDays,
       ),
     );
     if (ok) {
@@ -530,6 +564,7 @@ export default function MadplanApp() {
         health,
         state.recipes,
         listView === "store",
+        planDays,
       ),
     );
     window.open("https://keep.google.com/", "_blank", "noopener,noreferrer");
@@ -556,7 +591,7 @@ export default function MadplanApp() {
           </p>
           <h1 className={`mt-1 ${mp.title}`}>Ugens madplan</h1>
           <p className="mt-1 text-sm text-[#6B645A]">
-            {PLAN_PERIOD} · {PLAN_SERVINGS}
+            {weekInfo.headerLabel} · {PLAN_SERVINGS}
           </p>
         </div>
         <SyncStatusBadge />
@@ -569,8 +604,28 @@ export default function MadplanApp() {
         className="sticky top-0 z-20 -mx-4 mb-4 border-y border-[#E8E3D9] bg-[#FAF8F3] px-4 py-2 sm:mx-0 sm:rounded-2xl sm:border"
       >
         <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-2xl bg-white px-2 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
-            <p className="text-lg font-semibold text-[#2A2722]">{dishes.length}</p>
+          <div className="rounded-2xl bg-white px-1 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
+            <div className="flex items-center justify-center gap-1">
+              <button
+                type="button"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border border-[#E8E3D9] bg-white text-base font-semibold text-[#2A2722] disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={() => updatePlanDays(planDays - 1)}
+                disabled={planDays <= 1}
+                aria-label="Færre planlagte dage"
+              >
+                −
+              </button>
+              <p className="min-w-6 text-lg font-semibold text-[#2A2722]">{planDays}</p>
+              <button
+                type="button"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border border-[#E8E3D9] bg-white text-base font-semibold text-[#2A2722] disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={() => updatePlanDays(planDays + 1)}
+                disabled={planDays >= 7}
+                aria-label="Flere planlagte dage"
+              >
+                +
+              </button>
+            </div>
             <p className="text-[11px] font-medium text-[#6B645A]">Valgte dage</p>
           </div>
           <div className="rounded-2xl bg-white px-2 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
@@ -664,8 +719,8 @@ export default function MadplanApp() {
                     >
                       {store.label}
                     </button>
-                    <span className="min-w-0 flex-1 whitespace-nowrap text-xs text-[#6B645A]">
-                      {flyer.releaseLabel}
+                    <span className="min-w-0 flex-1 text-[11px] leading-4 text-[#6B645A] sm:text-xs sm:leading-5">
+                      {flyerValidityLabel(flyer.releaseWeekday)}
                     </span>
                     <a
                       href={flyer.flyerUrl}
@@ -756,6 +811,12 @@ export default function MadplanApp() {
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className={mp.heading}>Ugens madplan</h2>
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm leading-6 text-[#6B645A]">
+              <span className="inline-flex rounded-full bg-[#ECF7F1] px-2.5 py-1 text-xs font-semibold text-[#1E7A56]">
+                Uge {weekInfo.weekNumber}
+              </span>
+              <span>{weekInfo.rangeLabel}</span>
+            </p>
             <p className="mt-1 text-sm leading-6 text-[#6B645A]">
               {state.emptyFreezerFirst
                 ? "Tøm fryseren først: forslagene prioriterer retter fra Fryser 1 og 2."
@@ -842,7 +903,8 @@ export default function MadplanApp() {
 
         <div className="grid items-start gap-3 md:grid-cols-2">
           {WEEKDAYS.map((day) => {
-            const dishId = state.week[day.id];
+            const active = isActivePlanDay(day.id, planDays);
+            const dishId = active ? state.week[day.id] : null;
             const dish = dishId ? dishesById.get(dishId) : null;
             const reason = dish ? suggestionReason(dish, state.recipes) : null;
             const freezerMatch = dish
@@ -855,6 +917,23 @@ export default function MadplanApp() {
               ? dish.offerStoreIds.filter((id) => state.storeIds.includes(id))
               : [];
             const isDropTarget = dropDay === day.id && dragDay !== day.id;
+            if (!active) {
+              return (
+                <article
+                  key={day.id}
+                  className="rounded-2xl border border-dashed border-[#E8E3D9] bg-[#FAF8F3] px-4 py-3"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex rounded-full bg-[#F3EFE6] px-2.5 py-1 text-[11px] font-semibold text-[#8A8175]">
+                      {day.label} {weekInfo.dateByDay[day.id]}
+                    </span>
+                    <h3 className="text-sm font-semibold text-[#8A8175]">
+                      Fri / spiser ude
+                    </h3>
+                  </div>
+                </article>
+              );
+            }
             return (
               <article
                 key={day.id}
@@ -928,8 +1007,8 @@ export default function MadplanApp() {
                       disabled={!dish}
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex rounded-full bg-[#ECF7F1] px-2.5 py-1 text-[11px] font-semibold tracking-[0.12em] text-[#1E7A56]">
-                          {weekdayBadge(day.label)}
+                        <span className="inline-flex rounded-full bg-[#ECF7F1] px-2.5 py-1 text-[11px] font-semibold text-[#1E7A56]">
+                          {day.label} {weekInfo.dateByDay[day.id]}
                         </span>
                         {busy ? (
                           <span className="rounded-full bg-[#FFF1EA] px-2 py-1 text-[11px] font-medium text-[#D96B38]">
@@ -1056,6 +1135,7 @@ export default function MadplanApp() {
                   <DayMoveControls
                     dayId={day.id}
                     dayLabel={day.label}
+                    days={plannedDays}
                     onMove={(to) => moveDish(day.id, to)}
                   />
                 </div>
@@ -1158,14 +1238,16 @@ export default function MadplanApp() {
           ))}
         </div>
 
-        <WeeklyStaplesBoard
-          staples={state.weeklyStaples}
-          onChange={updateWeeklyStaples}
-        />
-
         <div className="mt-4">
           <h3 className="mb-2 text-sm font-semibold text-[#2A2722]">Skal købes</h3>
-          {listView === "store" ? (
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#8A8175]">
+            Skal købes til retter
+          </p>
+          {recipeBuyRows.length === 0 ? (
+            <p className="rounded-2xl border border-[#E8E3D9] bg-white px-4 py-3 text-sm text-[#8A8175]">
+              Ingen varer fra retterne at købe.
+            </p>
+          ) : listView === "store" ? (
             <div className="space-y-3">
               {groupedBuyRows(rows).map(([store, storeRows]) => (
                 <div
@@ -1185,11 +1267,21 @@ export default function MadplanApp() {
             </div>
           ) : (
             <ul className="divide-y divide-[#E8E3D9] overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
-              {buyRows.map((row) => (
+              {recipeBuyRows.map((row) => (
                 <ShoppingListItem key={row.id} row={row} />
               ))}
             </ul>
           )}
+          <WeeklyStaplesBoard
+            staples={state.weeklyStaples}
+            pricedRows={weeklyBuyRows}
+            onChange={updateWeeklyStaples}
+          />
+          <ExtraPurchasesBoard
+            items={state.extraPurchases}
+            pricedRows={extraBuyRows}
+            onChange={updateExtraPurchases}
+          />
           <div className={`${mp.cardPad} mt-3 bg-[#FFF1EA]`}>
             <p className="text-sm text-[#8A3E1C]">I alt for Skal købes</p>
             <p className="mt-1 text-2xl font-semibold text-[#D96B38]">
