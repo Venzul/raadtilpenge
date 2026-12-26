@@ -34,18 +34,18 @@ export function NutritionGrid({
 
   return (
     <div className="mt-2">
-      <p className="text-xs font-semibold tracking-wide text-emerald-800">
+      <p className="text-xs font-semibold tracking-wide text-[#1E7A56]">
         {label}
       </p>
       <dl className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
         {cells.map(([name, value]) => (
-          <div key={name} className="rounded-md bg-white/80 px-2 py-1">
-            <dt className="text-[11px] text-emerald-800">{name}</dt>
-            <dd className="text-sm font-semibold text-emerald-950">{value}</dd>
+          <div key={name} className="rounded-xl bg-white/90 px-2 py-1.5">
+            <dt className="text-[11px] text-[#1E7A56]">{name}</dt>
+            <dd className="text-sm font-semibold text-[#163d2c]">{value}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-1 text-xs text-emerald-800">{note}</p>
+      <p className="mt-1 text-xs text-[#1E7A56]">{note}</p>
     </div>
   );
 }
@@ -55,13 +55,16 @@ export default function HealthInfo({ title, children }: HealthInfoProps) {
   const panelId = useId();
 
   return (
-    <div className={open ? "w-full" : "inline-flex flex-col items-start"}>
+    <>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((current) => !current)}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-sm font-semibold text-emerald-800"
+        onClick={(event) => {
+          event.stopPropagation();
+          setOpen((current) => !current);
+        }}
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-sm font-semibold text-[#1E7A56]"
         aria-label={open ? `Skjul forklaring: ${title}` : `Vis forklaring: ${title}`}
       >
         ⓘ
@@ -69,11 +72,11 @@ export default function HealthInfo({ title, children }: HealthInfoProps) {
       {open ? (
         <div
           id={panelId}
-          className="mt-2 w-full rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-left text-sm text-emerald-950"
+          className="mt-1 w-full basis-full rounded-2xl border border-[#CDE8D8] bg-[#ECF7F1] px-3 py-2 text-left text-sm text-[#163d2c]"
         >
           {children}
         </div>
       ) : null}
-    </div>
+    </>
   );
 }

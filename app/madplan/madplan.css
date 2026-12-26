@@ -1,0 +1,12 @@
+.madplan-shell {
+  background:
+    radial-gradient(1200px 420px at 10% -10%, rgba(30, 122, 86, 0.08), transparent 55%),
+    radial-gradient(900px 380px at 100% 0%, rgba(217, 107, 56, 0.08), transparent 50%),
+    #faf8f3;
+  color: #2a2722;
+}
+
+.madplan-shell ::selection {
+  background: #d7efe3;
+  color: #163d2c;
+}

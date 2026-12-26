@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { recipeSearchText } from "./recipes";
+import { mp } from "./theme";
 import { RECIPE_TAGS, type FamilyRecipe, type RecipeTag } from "./types";
 
 type RecipeCatalogProps = {
@@ -60,6 +61,12 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
       notes: recipe.notes,
       prepMinutes: recipe.prepMinutes ? String(recipe.prepMinutes) : "",
     });
+    window.setTimeout(() => {
+      document.getElementById("opskrift-form")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 0);
   }
 
   function resetForm() {
@@ -151,10 +158,14 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
           : "",
       });
     } catch (error) {
-      setImportError(
+      const message =
         error instanceof Error
           ? error.message
-          : "Opskriften kunne ikke importeres.",
+          : "Opskriften kunne ikke importeres.";
+      setImportError(
+        /fetch failed|failed to fetch|network/i.test(message)
+          ? "Opskriften kunne ikke hentes. Tjek linket og prøv igen."
+          : message,
       );
     } finally {
       setImporting(false);
@@ -163,125 +174,18 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
 
   return (
     <section>
-      <div className="mb-4 rounded-xl border border-zinc-200 bg-white p-4">
-        <h2 className="font-medium text-zinc-900">Importér fra link</h2>
-        <p className="mt-1 text-sm text-zinc-600">
-          Indsæt et link til en opskrift. Titel, ingredienser, tid og tags
-          udfyldes, så I kan rette dem inden I gemmer.
-        </p>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <input
-            value={importUrl}
-            onChange={(event) => setImportUrl(event.target.value)}
-            placeholder="https://..."
-            className="min-h-11 flex-1 rounded-md border border-zinc-300 px-3 text-sm"
-          />
-          <button
-            type="button"
-            onClick={() => void importFromLink()}
-            disabled={importing}
-            className="min-h-11 rounded-md bg-emerald-800 px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
-          >
-            {importing ? "Henter…" : "Importér fra link"}
-          </button>
-        </div>
-        {importError ? (
-          <p className="mt-2 text-sm text-rose-700">{importError}</p>
-        ) : null}
-      </div>
-
-      <label className="block text-sm font-medium text-zinc-800">
+      <label className="block text-sm font-medium text-[#2A2722]">
         Søg i kartoteket
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="fx pasta, kylling, børnevenlig"
-          className="mt-2 min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+          className={`mt-2 ${mp.input}`}
         />
       </label>
 
-      <div className="mt-4 rounded-xl border border-zinc-200 bg-white p-4">
-        <h3 className="font-medium text-zinc-900">
-          {editingId ? "Ret opskrift" : "Tilføj opskrift"}
-        </h3>
-        <div className="mt-3 grid gap-3">
-          <input
-            value={form.title}
-            onChange={(event) => setForm({ ...form, title: event.target.value })}
-            placeholder="Titel"
-            className="min-h-11 rounded-md border border-zinc-300 px-3 text-sm"
-          />
-          <div className="flex flex-wrap gap-2">
-            {RECIPE_TAGS.map((tag) => {
-              const active = form.tags.includes(tag);
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => toggleTag(tag)}
-                  className={`min-h-10 rounded-full px-3 text-xs font-medium ${
-                    active
-                      ? "bg-emerald-800 text-white"
-                      : "border border-zinc-300 bg-white text-zinc-700"
-                  }`}
-                >
-                  {tag}
-                </button>
-              );
-            })}
-          </div>
-          <input
-            value={form.ingredients}
-            onChange={(event) =>
-              setForm({ ...form, ingredients: event.target.value })
-            }
-            placeholder="Nøgleingredienser, adskilt med komma"
-            className="min-h-11 rounded-md border border-zinc-300 px-3 text-sm"
-          />
-          <input
-            value={form.prepMinutes}
-            onChange={(event) =>
-              setForm({ ...form, prepMinutes: event.target.value })
-            }
-            placeholder="Tilberedningstid i minutter (valgfrit)"
-            inputMode="numeric"
-            className="min-h-11 rounded-md border border-zinc-300 px-3 text-sm"
-          />
-          <input
-            value={form.link}
-            onChange={(event) => setForm({ ...form, link: event.target.value })}
-            placeholder="Link (valgfrit)"
-            className="min-h-11 rounded-md border border-zinc-300 px-3 text-sm"
-          />
-          <textarea
-            value={form.notes}
-            onChange={(event) => setForm({ ...form, notes: event.target.value })}
-            placeholder="Noter (valgfrit)"
-            className="min-h-20 rounded-md border border-zinc-300 px-3 py-2 text-sm"
-          />
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={saveRecipe}
-              className="min-h-11 rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white"
-            >
-              {editingId ? "Gem ændringer" : "Tilføj opskrift"}
-            </button>
-            {editingId ? (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="min-h-11 rounded-md border border-zinc-300 px-3 py-2 text-sm"
-              >
-                Annuller
-              </button>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
       {visible.length === 0 ? (
-        <p className="mt-4 rounded-xl border border-dashed border-zinc-300 bg-white p-4 text-sm text-zinc-600">
+        <p className="mt-4 rounded-2xl border border-dashed border-[#E8E3D9] bg-white p-4 text-sm leading-6 text-[#6B645A]">
           Ingen opskrifter endnu. Tilføj familiens favoritter, så madplanen kan
           bruge dem.
         </p>
@@ -290,12 +194,12 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
           {visible.map((recipe) => (
             <li
               key={recipe.id}
-              className="rounded-xl border border-zinc-200 bg-white p-4"
+              className={mp.cardPad}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <p className="font-medium text-zinc-900">{recipe.title}</p>
-                  <p className="mt-1 text-xs text-zinc-500">
+                  <p className="font-semibold text-[#2A2722]">{recipe.title}</p>
+                  <p className="mt-1 text-xs text-[#8A8175]">
                     {[
                       recipe.tags.join(" · ") || "Ingen tags",
                       recipe.prepMinutes ? `${recipe.prepMinutes} min.` : null,
@@ -315,27 +219,27 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
                       ),
                     )
                   }
-                  className={`min-h-10 rounded-md px-3 text-sm font-medium ${
+                  className={`min-h-10 rounded-full px-3 text-sm font-medium ${
                     recipe.favorite
-                      ? "bg-amber-100 text-amber-900"
-                      : "border border-zinc-300 text-zinc-700"
+                      ? "bg-[#FFF1EA] text-[#D96B38]"
+                      : "border border-[#E8E3D9] text-[#5C564C]"
                   }`}
                 >
                   {recipe.favorite ? "Favorit" : "Markér favorit"}
                 </button>
               </div>
-              <p className="mt-2 text-sm text-zinc-600">
+              <p className="mt-2 text-sm leading-6 text-[#6B645A]">
                 {recipe.ingredients.join(", ") || "Ingen ingredienser angivet"}
               </p>
               {recipe.notes ? (
-                <p className="mt-1 text-sm text-zinc-500">{recipe.notes}</p>
+                <p className="mt-1 text-sm text-[#8A8175]">{recipe.notes}</p>
               ) : null}
               {recipe.link ? (
                 <a
                   href={recipe.link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-1 inline-block text-sm text-emerald-800 underline"
+                  className="mt-1 inline-block text-sm text-[#1E7A56] underline"
                 >
                   Åbn link
                 </a>
@@ -344,7 +248,7 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
                 <button
                   type="button"
                   onClick={() => startEdit(recipe)}
-                  className="min-h-10 rounded-md border border-zinc-300 px-3 text-sm"
+                  className={mp.btnSecondary}
                 >
                   Rediger
                 </button>
@@ -353,7 +257,7 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
                   onClick={() =>
                     onChange(recipes.filter((entry) => entry.id !== recipe.id))
                   }
-                  className="min-h-10 rounded-md px-3 text-sm text-rose-700"
+                  className="min-h-11 rounded-xl px-3 text-sm text-[#B42318]"
                 >
                   Slet
                 </button>
@@ -362,6 +266,113 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
           ))}
         </ul>
       )}
+
+      <div className={`mt-6 ${mp.cardPad}`}>
+        <h2 className="font-semibold text-[#2A2722]">Importér fra link</h2>
+        <p className="mt-1 text-sm leading-6 text-[#6B645A]">
+          Indsæt et link til en opskrift. Titel, ingredienser, tid og tags
+          udfyldes, så I kan rette dem inden I gemmer.
+        </p>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <input
+            value={importUrl}
+            onChange={(event) => setImportUrl(event.target.value)}
+            placeholder="https://..."
+            className={mp.input}
+          />
+          <button
+            type="button"
+            onClick={() => void importFromLink()}
+            disabled={importing}
+            className={`${mp.btnPrimary} sm:shrink-0`}
+          >
+            {importing ? "Henter…" : "Importér fra link"}
+          </button>
+        </div>
+        {importError ? (
+          <p className="mt-2 text-sm text-[#B42318]">{importError}</p>
+        ) : null}
+      </div>
+
+      <div id="opskrift-form" className={`mt-4 ${mp.cardPad}`}>
+        <h3 className="font-semibold text-[#2A2722]">
+          {editingId ? "Ret opskrift" : "Tilføj opskrift"}
+        </h3>
+        <div className="mt-3 grid gap-3">
+          <input
+            value={form.title}
+            onChange={(event) => setForm({ ...form, title: event.target.value })}
+            placeholder="Titel"
+            className={mp.input}
+          />
+          <div className="flex flex-wrap gap-2">
+            {RECIPE_TAGS.map((tag) => {
+              const active = form.tags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  className={`min-h-10 rounded-full px-3 text-xs font-medium ${
+                    active
+                      ? "bg-[#1E7A56] text-white"
+                      : "border border-[#E8E3D9] bg-white text-[#5C564C]"
+                  }`}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+          <input
+            value={form.ingredients}
+            onChange={(event) =>
+              setForm({ ...form, ingredients: event.target.value })
+            }
+            placeholder="Nøgleingredienser, adskilt med komma"
+            className={mp.input}
+          />
+          <input
+            value={form.prepMinutes}
+            onChange={(event) =>
+              setForm({ ...form, prepMinutes: event.target.value })
+            }
+            placeholder="Tilberedningstid i minutter (valgfrit)"
+            inputMode="numeric"
+            className={mp.input}
+          />
+          <input
+            value={form.link}
+            onChange={(event) => setForm({ ...form, link: event.target.value })}
+            placeholder="Link (valgfrit)"
+            className={mp.input}
+          />
+          <textarea
+            value={form.notes}
+            onChange={(event) => setForm({ ...form, notes: event.target.value })}
+            placeholder="Noter (valgfrit)"
+            className="min-h-20 rounded-xl border border-[#E8E3D9] bg-white px-3 py-2 text-sm text-[#2A2722] outline-none focus:border-[#1E7A56] focus:ring-4 focus:ring-[#1E7A56]/20"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={saveRecipe}
+              className={mp.btnPrimary}
+            >
+              {editingId ? "Gem ændringer" : "Tilføj opskrift"}
+            </button>
+            {editingId ? (
+              <button
+                type="button"
+                onClick={resetForm}
+                className={mp.btnSecondary}
+              >
+                Annuller
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

@@ -83,19 +83,19 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-sky-200 bg-white px-4 py-3 text-left"
+        className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-[#C9E4EE] bg-[#EBF6FA] px-4 py-3 text-left shadow-[0_8px_24px_rgba(30,107,135,0.06)]"
       >
         <span>
-          <span className="block text-sm font-semibold text-zinc-900">
+          <span className="block text-sm font-semibold text-[#1E6B87]">
             Frysere · Fryser 1 & 2 ({summary.totalQty} varer)
           </span>
-          <span className="mt-0.5 block text-xs text-zinc-500">
+          <span className="mt-0.5 block text-xs text-[#4E7F90]">
             {open ? "Skjul skuffer og indhold" : "Åbn for at rette indhold"}
           </span>
         </span>
         <span
           aria-hidden="true"
-          className={`text-lg text-sky-800 transition-transform ${
+          className={`text-lg text-[#1E6B87] transition-transform ${
             open ? "rotate-180" : ""
           }`}
         >
@@ -106,7 +106,7 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
       {open ? (
         <>
       <div className="mb-3 mt-3 flex flex-wrap items-end justify-between gap-3">
-        <p className="text-sm text-zinc-600">
+        <p className="text-sm leading-6 text-[#6B645A]">
           To frysere med 6 skuffer hver. Omdøb skufferne og ret indholdet, så
           madplanen kan bruge det, I allerede har.
         </p>
@@ -122,10 +122,10 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
               key={id}
               type="button"
               onClick={() => setView(id)}
-              className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium ${
+              className={`min-h-11 rounded-full px-3.5 py-2 text-sm font-medium ${
                 view === id
-                  ? "bg-sky-800 text-white"
-                  : "border border-sky-200 bg-white text-sky-900"
+                  ? "bg-[#1E6B87] text-white"
+                  : "border border-[#C9E4EE] bg-white text-[#1E6B87]"
               }`}
             >
               {label}
@@ -134,35 +134,35 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
         </div>
       </div>
 
-      <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-3 sm:p-4">
-        <label className="block text-sm font-medium text-sky-950">
+      <div className="mb-4 rounded-2xl border border-[#C9E4EE] bg-[#EBF6FA] p-3 sm:p-4">
+        <label className="block text-sm font-medium text-[#1E6B87]">
           Søg eller tilføj frostvarer
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="fx hakket oksekød, laks, ærter, rugbrød"
-            className="mt-2 min-h-11 w-full rounded-md border border-sky-200 bg-white px-3 py-2 text-sm text-zinc-900"
+            className="mt-2 min-h-11 w-full rounded-xl border border-[#C9E4EE] bg-white px-3 py-2 text-sm text-[#2A2722]"
           />
         </label>
         <div className="mt-3 flex flex-wrap gap-2">
           {suggestions.map((item) => (
             <span
               key={item.name}
-              className="rounded-full bg-white px-3 py-1 text-xs font-medium text-sky-900 ring-1 ring-sky-200"
+              className="rounded-full bg-white px-3 py-1 text-xs font-medium text-[#1E6B87] ring-1 ring-[#C9E4EE]"
             >
               {item.name}
             </span>
           ))}
         </div>
         {existingMatches.length > 0 ? (
-          <p className="mt-3 text-sm text-sky-900">
+          <p className="mt-3 text-sm text-[#1E6B87]">
             Fundet i fryseren:{" "}
             {existingMatches
               .map((item) => `${item.qty}× ${item.name}`)
               .join(", ")}
           </p>
         ) : null}
-        <p className="mt-3 text-sm text-sky-950">
+        <p className="mt-3 text-sm text-[#1E6B87]">
           I alt {summary.totalQty} varer fordelt på {summary.itemKinds} slags.
           {summary.categories.length > 0
             ? ` ${summary.categories
@@ -180,11 +180,11 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
         {visible.map((freezer) => (
           <article
             key={freezer.id}
-            className="overflow-hidden rounded-2xl border border-sky-300 bg-gradient-to-b from-sky-100 to-white shadow-sm"
+            className="overflow-hidden rounded-2xl border border-[#C9E4EE] bg-white shadow-[0_8px_24px_rgba(30,107,135,0.06)]"
           >
-            <header className="border-b border-sky-200 bg-sky-800 px-4 py-3 text-white">
+            <header className="border-b border-[#C9E4EE] bg-[#1E6B87] px-4 py-3 text-white">
               <h3 className="text-base font-semibold">{freezer.name}</h3>
-              <p className="text-xs text-sky-100">6 skuffer</p>
+              <p className="text-xs text-[#D5EEF5]">6 skuffer</p>
             </header>
             <div className="space-y-2 p-3">
               {freezer.drawers.map((drawer, index) => {
@@ -196,10 +196,10 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
                 return (
                   <div
                     key={drawer.id}
-                    className="rounded-xl border border-sky-200 bg-white/90 p-3"
+                    className="rounded-2xl border border-[#D7EBF2] bg-[#F7FCFE] p-3"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-sky-800">
+                      <span className="text-xs font-semibold text-[#1E6B87]">
                         Skuffe {index + 1}
                       </span>
                       <input
@@ -214,19 +214,19 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
                             ),
                           })
                         }
-                        className="min-h-10 flex-1 rounded-md border border-sky-100 px-2 py-1 text-sm font-medium text-zinc-900"
+                        className="min-h-10 flex-1 rounded-xl border border-[#C9E4EE] bg-white px-2 py-1 text-sm font-medium text-[#2A2722]"
                         aria-label={`Navn på skuffe ${index + 1} i ${freezer.name}`}
                       />
                     </div>
 
                     {visibleItems.length === 0 ? (
-                      <p className="mt-2 text-sm text-zinc-500">Tom skuffe</p>
+                      <p className="mt-2 text-sm text-[#6B645A]">Tom skuffe</p>
                     ) : (
                       <ul className="mt-2 space-y-2">
                         {visibleItems.map((item) => (
                           <li
                             key={item.id}
-                            className="flex flex-wrap items-center gap-2 rounded-lg bg-sky-50 px-2 py-2"
+                            className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-2 py-2 ring-1 ring-[#D7EBF2]"
                           >
                             <input
                               value={item.name}
@@ -247,12 +247,12 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
                                   ),
                                 })
                               }
-                              className="min-h-10 min-w-0 flex-1 rounded-md border border-sky-100 bg-white px-2 py-1 text-sm"
+                              className="min-h-10 min-w-0 flex-1 rounded-xl border border-[#C9E4EE] bg-white px-2 py-1 text-sm"
                             />
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
-                                className="min-h-10 min-w-10 rounded-md border border-sky-200 bg-white text-lg"
+                                className="min-h-10 min-w-10 rounded-xl border border-[#C9E4EE] bg-white text-lg"
                                 onClick={() =>
                                   updateFreezer(freezer.id, {
                                     ...freezer,
@@ -284,7 +284,7 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
                               </span>
                               <button
                                 type="button"
-                                className="min-h-10 min-w-10 rounded-md border border-sky-200 bg-white text-lg"
+                                className="min-h-10 min-w-10 rounded-xl border border-[#C9E4EE] bg-white text-lg"
                                 onClick={() =>
                                   updateFreezer(freezer.id, {
                                     ...freezer,
@@ -308,7 +308,7 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
                               </button>
                               <button
                                 type="button"
-                                className="min-h-10 rounded-md px-2 text-sm text-rose-700"
+                                className="min-h-10 rounded-xl px-2 text-sm text-[#B42318]"
                                 onClick={() =>
                                   updateFreezer(freezer.id, {
                                     ...freezer,
@@ -341,7 +341,7 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
                           onClick={() =>
                             addSuggestion(freezer.id, drawer.id, item.name)
                           }
-                          className="min-h-10 rounded-full border border-sky-200 bg-white px-3 text-xs font-medium text-sky-900"
+                          className="min-h-10 rounded-full border border-[#C9E4EE] bg-white px-3 text-xs font-medium text-[#1E6B87]"
                         >
                           + {item.name}
                         </button>

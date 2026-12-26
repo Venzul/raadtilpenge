@@ -27,7 +27,7 @@ export default function DayMoveControls({
 
   return (
     <div
-      className="mt-3 flex flex-wrap items-center gap-2"
+      className="flex min-w-0 flex-1 items-center justify-end gap-1.5"
       onClick={stopMoveEvent}
       onPointerDown={stopMoveEvent}
       onDragStart={(event) => {
@@ -43,7 +43,7 @@ export default function DayMoveControls({
           event.stopPropagation();
           if (previousDay) onMove(previousDay.id);
         }}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-zinc-300 bg-white text-base font-semibold text-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E8E3D9] bg-white text-base font-semibold text-[#2A2722] disabled:cursor-not-allowed disabled:opacity-40"
       >
         ↑
       </button>
@@ -55,15 +55,15 @@ export default function DayMoveControls({
           event.stopPropagation();
           if (nextDay) onMove(nextDay.id);
         }}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-zinc-300 bg-white text-base font-semibold text-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E8E3D9] bg-white text-base font-semibold text-[#2A2722] disabled:cursor-not-allowed disabled:opacity-40"
       >
         ↓
       </button>
-      <label className="min-w-[9.5rem] flex-1">
+      <label className="min-w-[5.75rem] flex-1 sm:min-w-[7.5rem] sm:flex-none">
         <span className="sr-only">Flyt {dayLabel}s ret til en anden dag</span>
         <select
           aria-label={`Flyt ${dayLabel}s ret til en anden dag`}
-          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm"
+          className="min-h-11 w-full rounded-xl border border-[#E8E3D9] bg-white px-2 text-sm text-[#2A2722] sm:px-3"
           value=""
           onClick={stopMoveEvent}
           onPointerDown={stopMoveEvent}

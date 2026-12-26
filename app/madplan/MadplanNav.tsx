@@ -16,27 +16,34 @@ export default function MadplanNav({ recipeCount }: MadplanNavProps) {
   return (
     <nav
       aria-label="Madplan"
-      className="mb-4 flex gap-2 rounded-xl border border-zinc-200 bg-white p-1"
+      className="mb-5 flex gap-1 rounded-full border border-[#E8E3D9] bg-white p-1 shadow-[0_6px_18px_rgba(62,48,28,0.04)]"
     >
       <Link
         href="/madplan"
-        className={`flex min-h-11 flex-1 items-center justify-center rounded-lg px-3 text-sm font-medium ${
+        className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-3 text-sm font-semibold transition ${
           recipesActive
-            ? "text-zinc-600"
-            : "bg-emerald-800 text-white"
+            ? "text-[#6B645A] hover:bg-[#FAF8F3]"
+            : "bg-[#1E7A56] text-white shadow-sm"
         }`}
       >
         Madplan
       </Link>
       <Link
         href="/madplan/opskrifter"
-        className={`flex min-h-11 flex-1 items-center justify-center rounded-lg px-3 text-center text-sm font-medium ${
+        className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-3 text-center text-sm font-semibold transition ${
           recipesActive
-            ? "bg-emerald-800 text-white"
-            : "text-zinc-600"
+            ? "bg-[#1E7A56] text-white shadow-sm"
+            : "text-[#6B645A] hover:bg-[#FAF8F3]"
         }`}
       >
-        Opskriftskartotek ({recipeLabel})
+        Opskrifter
+        <span
+          className={`ml-2 hidden rounded-full px-2 py-0.5 text-[11px] font-medium sm:inline ${
+            recipesActive ? "bg-white/15 text-white" : "bg-[#ECF7F1] text-[#1E7A56]"
+          }`}
+        >
+          {recipeLabel}
+        </span>
       </Link>
     </nav>
   );
