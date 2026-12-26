@@ -1,8 +1,9 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { busyNoteForDay } from "./calendar";
+import DayMoveControls from "./DayMoveControls";
 import FreezerBoard from "./FreezerBoard";
 import HealthInfo, { NutritionGrid } from "./HealthInfo";
 import PantryBoard from "./PantryBoard";
@@ -32,6 +33,7 @@ import {
   selectedDishes,
   shoppingListPlainText,
   shoppingTotals,
+  swapPlannedDays,
   weekFromDishIds,
 } from "./logic";
 import { storeGroupLabel } from "./cheapest-store";
@@ -145,7 +147,19 @@ export default function MadplanApp() {
   const [listView, setListView] = useState<"all" | "store">("all");
   const [weekHealthOpen, setWeekHealthOpen] = useState(false);
   const [recipeDay, setRecipeDay] = useState<WeekdayId | null>(null);
+  const [desktopDrag, setDesktopDrag] = useState(false);
+  const [dragDay, setDragDay] = useState<WeekdayId | null>(null);
+  const [dropDay, setDropDay] = useState<WeekdayId | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const skipRecipeClick = useRef(false);
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px) and (pointer: fine)");
+    const update = () => setDesktopDrag(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
 
   const dishes = selectedDishes(state.week, state.recipes);
   const rows = useMemo(
@@ -228,8 +242,25 @@ export default function MadplanApp() {
   }
 
   function openRecipe(dayId: WeekdayId) {
+    if (skipRecipeClick.current) {
+      skipRecipeClick.current = false;
+      return;
+    }
     if (!state.week[dayId]) return;
     setRecipeDay(dayId);
+  }
+
+  function moveDish(from: WeekdayId, to: WeekdayId) {
+    if (from === to) return;
+    const fromLabel = WEEKDAYS.find((day) => day.id === from)?.label ?? from;
+    const toLabel = WEEKDAYS.find((day) => day.id === to)?.label ?? to;
+    const swapped = Boolean(state.week[from] && state.week[to]);
+    persist(swapPlannedDays(state, from, to));
+    showToast(
+      swapped
+        ? `Retterne på ${fromLabel} og ${toLabel} er byttet.`
+        : `Retten er flyttet fra ${fromLabel} til ${toLabel}.`,
+    );
   }
 
   function undoLastChange() {
@@ -458,6 +489,10 @@ export default function MadplanApp() {
                 ? "Tøm fryseren først: forslagene prioriterer retter, der kan laves med det, der allerede ligger i Fryser 1 og Fryser 2."
                 : "Forslagene starter med frostvarer og tilbud fra de valgte butikker."}
             </p>
+            <p className="mt-1 text-sm text-zinc-600">
+              Flyt retter med ↑ ↓, vælg Flyt til… eller træk kortet til en anden
+              dag på computer. Ugedage og travle dage bliver, hvor de er.
+            </p>
           </div>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             <button
@@ -526,13 +561,67 @@ export default function MadplanApp() {
             const matchingOffers = dish
               ? dish.offerStoreIds.filter((id) => state.storeIds.includes(id))
               : [];
+            const isDropTarget = dropDay === day.id && dragDay !== day.id;
             return (
               <article
                 key={day.id}
+                draggable={desktopDrag && Boolean(dish)}
                 className={`rounded-xl border bg-white p-4 ${
-                  eaten ? "border-emerald-300" : "border-zinc-200"
-                } ${dish ? "cursor-pointer" : ""}`}
+                  isDropTarget
+                    ? "border-emerald-500 ring-2 ring-emerald-200"
+                    : eaten
+                      ? "border-emerald-300"
+                      : "border-zinc-200"
+                } ${dish ? "cursor-pointer" : ""} ${
+                  dragDay === day.id ? "opacity-60" : ""
+                } ${desktopDrag && dish ? "md:cursor-grab" : ""}`}
                 onClick={() => openRecipe(day.id)}
+                onDragStart={(event) => {
+                  const target = event.target as HTMLElement;
+                  if (
+                    !desktopDrag ||
+                    !dish ||
+                    target.closest("button, select, input, label, a")
+                  ) {
+                    event.preventDefault();
+                    return;
+                  }
+                  skipRecipeClick.current = true;
+                  setDragDay(day.id);
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", day.id);
+                }}
+                onDragEnd={() => {
+                  setDragDay(null);
+                  setDropDay(null);
+                  window.setTimeout(() => {
+                    skipRecipeClick.current = false;
+                  }, 0);
+                }}
+                onDragOver={(event) => {
+                  if (!desktopDrag || !dragDay || dragDay === day.id) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  setDropDay(day.id);
+                }}
+                onDragLeave={(event) => {
+                  if (
+                    event.relatedTarget instanceof Node &&
+                    event.currentTarget.contains(event.relatedTarget)
+                  ) {
+                    return;
+                  }
+                  setDropDay((current) => (current === day.id ? null : current));
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const from =
+                    (event.dataTransfer.getData("text/plain") as WeekdayId) ||
+                    dragDay;
+                  setDragDay(null);
+                  setDropDay(null);
+                  if (from) moveDish(from, day.id);
+                }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <button
@@ -555,6 +644,11 @@ export default function MadplanApp() {
                     ) : null}
                     {dish ? (
                       <p className="text-xs text-zinc-500">Tryk for at se opskriften</p>
+                    ) : null}
+                    {desktopDrag && dish ? (
+                      <p className="hidden text-xs text-zinc-400 md:block">
+                        Træk kortet for at flytte retten
+                      </p>
                     ) : null}
                   </button>
                   <label
@@ -593,6 +687,11 @@ export default function MadplanApp() {
                     </option>
                   ))}
                 </select>
+                <DayMoveControls
+                  dayId={day.id}
+                  dayLabel={day.label}
+                  onMove={(to) => moveDish(day.id, to)}
+                />
                 {dish ? (
                   <div className="mt-3 text-sm text-zinc-600">
                     <div className="mb-2 flex flex-wrap gap-2">
