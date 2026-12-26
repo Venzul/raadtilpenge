@@ -69,6 +69,7 @@ export function recipeToDish(recipe: FamilyRecipe): Dish {
     tags: recipe.tags,
     source: "catalog",
     favorite: recipe.favorite,
+    prepMinutes: recipe.prepMinutes,
   };
 }
 

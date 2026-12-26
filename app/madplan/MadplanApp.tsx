@@ -1,17 +1,23 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState } from "react";
+import { busyNoteForDay } from "./calendar";
 import FreezerBoard from "./FreezerBoard";
-import RecipeCatalog from "./RecipeCatalog";
+import MadplanNav from "./MadplanNav";
+import SyncStatusBadge from "./SyncStatusBadge";
 import {
   WEEKDAYS,
   applySuggestions,
   buildShoppingRows,
+  dishFreezerMatch,
   dishHealthScore,
+  eatPlannedDish,
   formatKr,
   freezerKeyLabel,
+  freezerUsageLabel,
   healthForDishes,
+  isQuickDish,
   parseRetterParam,
   rankedDishes,
   retterQuery,
@@ -22,16 +28,10 @@ import {
 } from "./logic";
 import { dishMap, suggestionReason } from "./recipes";
 import { OFFERS_VALID, PLAN_PERIOD, PLAN_SERVINGS, VERIFIED_OFFERS } from "./offers";
-import {
-  downloadJson,
-  getMadplanServerSnapshot,
-  getMadplanSnapshot,
-  parseState,
-  saveMadplan,
-  subscribeMadplan,
-} from "./storage";
+import { downloadJson, parseState, saveMadplan } from "./storage";
 import { DEFAULT_STORE_IDS, STORES } from "./stores";
-import type { FamilyRecipe, MadplanState, StoreId, WeekdayId } from "./types";
+import type { MadplanState, StoreId, WeekdayId } from "./types";
+import { useMadplanState } from "./useMadplanState";
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -55,12 +55,7 @@ export default function MadplanApp() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const rawState = useSyncExternalStore(
-    subscribeMadplan,
-    getMadplanSnapshot,
-    getMadplanServerSnapshot,
-  );
-  const stored = useMemo(() => parseState(rawState), [rawState]);
+  const stored = useMadplanState();
   const urlDishIds = parseRetterParam(
     searchParams.get("retter"),
     stored.recipes,
@@ -71,7 +66,9 @@ export default function MadplanApp() {
     : stored;
 
   const [toast, setToast] = useState<string | null>(null);
+  const [undoState, setUndoState] = useState<MadplanState | null>(null);
   const [copied, setCopied] = useState<"list" | "link" | "keep" | null>(null);
+  const [storesOpen, setStoresOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const dishes = selectedDishes(state.week, state.recipes);
@@ -95,7 +92,11 @@ export default function MadplanApp() {
     state.storeIds,
     state.suggestionSeed,
     state.recipes,
+    state.emptyFreezerFirst,
   ).filter((dish) => !dishes.some((selected) => selected.id === dish.id));
+  const selectedStoreLabels = STORES.filter((store) =>
+    state.storeIds.includes(store.id),
+  ).map((store) => store.label);
 
   function persist(next: MadplanState, syncUrl = true) {
     saveMadplan(next);
@@ -106,9 +107,36 @@ export default function MadplanApp() {
     }
   }
 
-  function showToast(message: string) {
+  function showToast(message: string, undo: MadplanState | null = null) {
     setToast(message);
-    window.setTimeout(() => setToast(null), 3200);
+    setUndoState(undo);
+    window.setTimeout(() => {
+      setToast(null);
+      setUndoState(null);
+    }, undo ? 7000 : 3200);
+  }
+
+  function toggleBusyDay(dayId: WeekdayId) {
+    const busyDays = state.busyDays.includes(dayId)
+      ? state.busyDays.filter((id) => id !== dayId)
+      : [...state.busyDays, dayId];
+    const next = { ...state, busyDays };
+    persist(next.autoRefresh ? applySuggestions(next, false) : next);
+  }
+
+  function markEaten(dayId: WeekdayId) {
+    if (!state.week[dayId] || state.eatenDays.includes(dayId)) return;
+    const previous = state;
+    persist(eatPlannedDish(state, dayId));
+    showToast("Retten er markeret som spist, og fryseren er opdateret.", previous);
+  }
+
+  function undoLastChange() {
+    if (!undoState) return;
+    persist(undoState);
+    setUndoState(null);
+    setToast("Fortrudt.");
+    window.setTimeout(() => setToast(null), 2200);
   }
 
   function toggleStore(id: StoreId) {
@@ -121,11 +149,6 @@ export default function MadplanApp() {
 
   function updateFreezers(freezers: MadplanState["freezers"]) {
     const next = { ...state, freezers };
-    persist(next.autoRefresh ? applySuggestions(next, false) : next);
-  }
-
-  function updateRecipes(recipes: FamilyRecipe[]) {
-    const next = { ...state, recipes };
     persist(next.autoRefresh ? applySuggestions(next, false) : next);
   }
 
@@ -187,24 +210,23 @@ export default function MadplanApp() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-20 sm:px-6 sm:py-8">
-      <header className="mb-5">
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-20 sm:px-6 sm:py-8">
+      <MadplanNav recipeCount={state.recipes.length} />
+      <SyncStatusBadge />
+
+      <header className="mb-3">
         <p className="text-sm font-medium text-emerald-800">Familiens madplan</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl">
-          Madplan, tilbud og fryser
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900">
+          Ugens aftensmad
         </h1>
-        <p className="mt-2 text-sm leading-6 text-zinc-600 sm:text-base">
-          {PLAN_PERIOD} · {PLAN_SERVINGS}
-        </p>
         <p className="mt-1 text-sm text-zinc-500">
-          Vælg butikker, ret fryseren og lad siden foreslå aftensmad ud fra det,
-          I allerede har hjemme. Tilbud er tjekket for {OFFERS_VALID}.
+          {PLAN_PERIOD} · {PLAN_SERVINGS}. Tilbud tjekket for {OFFERS_VALID}.
         </p>
       </header>
 
       <section
         aria-live="polite"
-        className="sticky top-0 z-20 -mx-4 mb-5 border-y border-zinc-200 bg-zinc-50/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border"
+        className="sticky top-0 z-20 -mx-4 mb-4 border-y border-zinc-200 bg-zinc-50/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border"
       >
         <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
           <div>
@@ -230,60 +252,91 @@ export default function MadplanApp() {
         </div>
       </section>
 
-      <section>
-        <h2 className="text-lg font-semibold text-zinc-900">Tilbudsaviser</h2>
-        <p className="mt-1 text-sm text-zinc-600">
-          Vælg de butikker, I handler i. Rema 1000, SuperBrugsen, Kvickly, Netto
-          og Lidl er valgt fra start.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {STORES.map((store) => {
-            const active = state.storeIds.includes(store.id);
+      <section className="mb-3 rounded-xl border border-zinc-200 bg-white px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium text-zinc-900">Travle dage</p>
+          <p className="text-xs text-zinc-500">Hurtig ret på travle dage</p>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {WEEKDAYS.map((day) => {
+            const active = state.busyDays.includes(day.id);
+            const note = busyNoteForDay(day.id);
             return (
               <button
-                key={store.id}
+                key={day.id}
                 type="button"
-                onClick={() => toggleStore(store.id)}
+                aria-pressed={active}
+                onClick={() => toggleBusyDay(day.id)}
                 className={`min-h-11 rounded-full px-3 py-2 text-sm font-medium ${
                   active
-                    ? "bg-emerald-800 text-white"
+                    ? "bg-amber-600 text-white"
                     : "border border-zinc-300 bg-white text-zinc-800"
                 }`}
+                title={note ?? undefined}
               >
-                {store.label}
+                {day.label.slice(0, 3)}
               </button>
             );
           })}
         </div>
+        {state.busyDays.length > 0 ? (
+          <p className="mt-2 hidden text-xs text-zinc-500 sm:block">
+            {state.busyDays
+              .map((dayId) => {
+                const label = WEEKDAYS.find((day) => day.id === dayId)?.label;
+                const note = busyNoteForDay(dayId);
+                return note ? `${label}: ${note}` : label;
+              })
+              .join(" · ")}
+          </p>
+        ) : null}
       </section>
 
-      <FreezerBoard freezers={state.freezers} onChange={updateFreezers} />
-
-      <RecipeCatalog recipes={state.recipes} onChange={updateRecipes} />
-
-      <section className="mt-8">
+      <section className="mt-5 scroll-mt-36">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-zinc-900">
-              Ugens madplan
-            </h2>
+            <h2 className="text-lg font-semibold text-zinc-900">Madplan</h2>
             <p className="mt-1 text-sm text-zinc-600">
-              Forslagene starter med frostvarer og tilbud fra de valgte
-              butikker. Lås de dage, I vil beholde.
+              {state.emptyFreezerFirst
+                ? "Tøm fryseren først: forslagene prioriterer retter, der kan laves med det, der allerede ligger i Fryser 1 og Fryser 2."
+                : "Forslagene starter med frostvarer og tilbud fra de valgte butikker."}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <button
+              type="button"
+              aria-pressed={state.emptyFreezerFirst}
+              onClick={() => {
+                const next = {
+                  ...state,
+                  emptyFreezerFirst: !state.emptyFreezerFirst,
+                };
+                persist(applySuggestions(next, false));
+                showToast(
+                  next.emptyFreezerFirst
+                    ? "Tøm fryseren først er slået til. Madplanen er opdateret."
+                    : "Normal rangering er slået til igen.",
+                );
+              }}
+              className={`min-h-11 flex-1 rounded-md px-3 py-2 text-sm font-semibold sm:flex-none ${
+                state.emptyFreezerFirst
+                  ? "bg-sky-950 text-white"
+                  : "bg-sky-700 text-white"
+              }`}
+            >
+              Tøm fryseren først
+            </button>
             <button
               type="button"
               onClick={() => persist(applySuggestions(state, false))}
-              className="min-h-11 rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white"
+              className="min-h-11 flex-1 rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white sm:flex-none"
             >
               Opdater forslag
             </button>
             <button
               type="button"
               onClick={() => persist(applySuggestions(state, true))}
-              className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium"
+              className="min-h-11 flex-1 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium sm:flex-none"
             >
               Få flere forslag
             </button>
@@ -307,23 +360,29 @@ export default function MadplanApp() {
             const dishId = state.week[day.id];
             const dish = dishId ? dishesById.get(dishId) : null;
             const reason = dish ? suggestionReason(dish, state.recipes) : null;
+            const freezerMatch = dish
+              ? dishFreezerMatch(dish, state.freezers)
+              : null;
             const locked = state.lockedDays.includes(day.id);
+            const eaten = state.eatenDays.includes(day.id);
+            const busy = state.busyDays.includes(day.id);
             const matchingOffers = dish
               ? dish.offerStoreIds.filter((id) => state.storeIds.includes(id))
               : [];
-            const verifiedStoreIds = new Set(
-              VERIFIED_OFFERS.flatMap((offer) => offer.storeIds),
-            );
-            const verifiedMatches = matchingOffers.filter((id) =>
-              verifiedStoreIds.has(id),
-            );
             return (
               <article
                 key={day.id}
-                className="rounded-xl border border-zinc-200 bg-white p-4"
+                className={`rounded-xl border bg-white p-4 ${
+                  eaten ? "border-emerald-300" : "border-zinc-200"
+                }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-semibold text-zinc-900">{day.label}</h3>
+                  <div>
+                    <h3 className="font-semibold text-zinc-900">{day.label}</h3>
+                    {busy ? (
+                      <p className="text-xs font-medium text-amber-800">Travl dag</p>
+                    ) : null}
+                  </div>
                   <label className="flex items-center gap-2 text-sm text-zinc-600">
                     <input
                       type="checkbox"
@@ -347,6 +406,7 @@ export default function MadplanApp() {
                     state.storeIds,
                     0,
                     state.recipes,
+                    state.emptyFreezerFirst,
                   ).map((option) => (
                     <option key={option.id} value={option.id}>
                       {option.title}
@@ -355,12 +415,52 @@ export default function MadplanApp() {
                 </select>
                 {dish ? (
                   <div className="mt-3 text-sm text-zinc-600">
-                    {reason ? (
-                      <p className="mb-2 inline-flex rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">
-                        {reason}
-                      </p>
-                    ) : null}
+                    <div className="mb-2 flex flex-wrap gap-2">
+                      {reason ? (
+                        <p className="inline-flex rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">
+                          {reason}
+                        </p>
+                      ) : null}
+                      {freezerMatch ? (
+                        <p
+                          className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
+                            freezerMatch.matchedCount > 0
+                              ? "bg-sky-100 text-sky-900"
+                              : "bg-zinc-100 text-zinc-600"
+                          }`}
+                        >
+                          {freezerUsageLabel(freezerMatch.matchedCount)}
+                        </p>
+                      ) : null}
+                      {busy ? (
+                        <p className="inline-flex rounded-full bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900">
+                          Travl dag
+                        </p>
+                      ) : null}
+                      {dish && isQuickDish(dish) ? (
+                        <p className="inline-flex rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-950">
+                          Hurtig ret
+                        </p>
+                      ) : null}
+                      {eaten ? (
+                        <p className="inline-flex rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">
+                          Spist
+                        </p>
+                      ) : null}
+                    </div>
                     <p>{dish.summary}</p>
+                    {freezerMatch && freezerMatch.matchedLabels.length > 0 ? (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {freezerMatch.matchedLabels.map((label) => (
+                          <span
+                            key={label}
+                            className="rounded-full bg-sky-50 px-2 py-1 text-xs font-medium text-sky-900"
+                          >
+                            {label}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                     <p className="mt-2">
                       Fryser:{" "}
                       {dish.freezerKeys.length > 0
@@ -368,7 +468,7 @@ export default function MadplanApp() {
                         : "ingen frostvarer påkrævet"}
                     </p>
                     <p>
-                      Valgte butikker:{" "}
+                      Tilbud:{" "}
                       {matchingOffers.length > 0
                         ? matchingOffers
                             .map(
@@ -376,23 +476,20 @@ export default function MadplanApp() {
                                 STORES.find((store) => store.id === id)?.label,
                             )
                             .join(", ")
-                        : "ingen match"}
-                    </p>
-                    <p>
-                      Verificerede tilbud:{" "}
-                      {verifiedMatches.length > 0
-                        ? verifiedMatches
-                            .map(
-                              (id) =>
-                                STORES.find((store) => store.id === id)?.label,
-                            )
-                            .join(", ")
-                        : "ingen i de valgte butikker"}
+                        : "ingen match i de valgte butikker"}
                     </p>
                     <p>
                       Ca. {formatKr(dish.estimatedCost)} · sundhed{" "}
                       {dishHealthScore(dish)}/10
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => markEaten(day.id)}
+                      disabled={eaten}
+                      className="mt-3 min-h-11 rounded-md bg-emerald-800 px-3 py-2 text-sm font-medium text-white disabled:bg-emerald-100 disabled:text-emerald-800"
+                    >
+                      {eaten ? "Spist ✓" : "Spist ✓"}
+                    </button>
                   </div>
                 ) : null}
               </article>
@@ -411,73 +508,116 @@ export default function MadplanApp() {
         ) : null}
       </section>
 
-      <section className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <div>
-          <h2 className="text-lg font-semibold text-zinc-900">Indkøbsliste</h2>
-          <p className="mt-1 text-sm text-zinc-600">
-            Varer, der allerede ligger i fryseren, er markeret, så I kun køber
-            det, der mangler.
-          </p>
-          <ul className="mt-3 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white">
-            {rows.map((row) => (
-              <li key={row.name} className="px-3 py-3 sm:px-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-medium text-zinc-900">{row.name}</p>
-                  <span
-                    className={`rounded-full px-2 py-1 text-xs font-semibold ${
-                      row.freezerNote === "Har i fryseren"
-                        ? "bg-sky-100 text-sky-900"
-                        : row.freezerNote === "Delvist i fryseren"
-                          ? "bg-violet-100 text-violet-900"
-                          : "bg-amber-100 text-amber-900"
-                    }`}
-                  >
-                    {row.freezerNote}
-                  </span>
-                </div>
-                <p className="mt-1 text-sm text-zinc-600">{row.amount}</p>
-                <p className="mt-1 text-xs text-zinc-500">
-                  {[
-                    row.dishTitles.join(" · "),
-                    row.storeLabel,
-                    row.priceLabel !== row.storeLabel ? row.priceLabel : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </li>
-            ))}
-          </ul>
+      <section className="mt-8 scroll-mt-36">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-zinc-900">Indkøbsliste</h2>
+            <p className="mt-1 text-sm text-zinc-600">
+              Varer fra fryseren er markeret, så I kun køber det, der mangler.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleKeep}
+            className="min-h-11 rounded-md bg-amber-500 px-3 py-2 text-sm font-medium text-zinc-950"
+          >
+            {copied === "keep" ? "Listen er kopieret" : "Send til Google Keep"}
+          </button>
         </div>
 
-        <div className="space-y-4">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-zinc-200 bg-white p-4">
-            <h2 className="text-lg font-semibold text-zinc-900">Pris</h2>
-            <p className="mt-2 text-sm text-zinc-700">
-              Ca. {formatKr(totals.buyTotal)} for det, der skal købes.
+            <p className="text-sm text-zinc-500">Ca. indkøb</p>
+            <p className="mt-1 text-xl font-semibold text-zinc-900">
+              {formatKr(totals.buyTotal)}
             </p>
-            <p className="mt-1 text-sm text-zinc-700">
-              Ca. {formatKr(totals.saved)} sparet ved at bruge fryseren (
-              {totals.freezerCount} varer).
+            <p className="mt-1 text-sm text-zinc-600">
+              {formatKr(totals.saved)} sparet via fryseren ({totals.freezerCount}{" "}
+              varer).
             </p>
           </div>
           <div className="rounded-xl border border-zinc-200 bg-white p-4">
-            <h2 className="text-lg font-semibold text-zinc-900">
-              Sundhedsvurdering
-            </h2>
-            <p className="mt-2 text-2xl font-semibold text-zinc-900">
+            <p className="text-sm text-zinc-500">Sundhed</p>
+            <p className="mt-1 text-xl font-semibold text-zinc-900">
               {health.score}/10 · {health.grade}
             </p>
-            <p className="mt-2 text-sm text-zinc-600">{health.summary}</p>
-            <ul className="mt-3 space-y-1 text-sm text-zinc-700">
-              <li>Grøntsager: {health.vegetables}/10</li>
-              <li>Fisk: {health.fish}/10</li>
-              <li>Magert protein og variation: {health.leanProtein}/10</li>
-              <li>Fuldkorn: {health.wholegrain}/10</li>
-            </ul>
+            <p className="mt-1 text-sm text-zinc-600">{health.summary}</p>
           </div>
         </div>
+
+        <ul className="mt-3 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+          {rows.map((row) => (
+            <li key={row.name} className="px-3 py-3 sm:px-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-medium text-zinc-900">{row.name}</p>
+                <span
+                  className={`rounded-full px-2 py-1 text-xs font-semibold ${
+                    row.freezerNote === "Har i fryseren"
+                      ? "bg-sky-100 text-sky-900"
+                      : row.freezerNote === "Delvist i fryseren"
+                        ? "bg-violet-100 text-violet-900"
+                        : "bg-amber-100 text-amber-900"
+                  }`}
+                >
+                  {row.freezerNote}
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-zinc-600">{row.amount}</p>
+              <p className="mt-1 text-xs text-zinc-500">
+                {[
+                  row.dishTitles.join(" · "),
+                  row.storeLabel,
+                  row.priceLabel !== row.storeLabel ? row.priceLabel : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </li>
+          ))}
+        </ul>
       </section>
+
+      <section className="mt-8 rounded-xl border border-zinc-200 bg-white px-4 py-3">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-sm text-zinc-700">
+            <span className="font-medium text-zinc-900">Butikker: </span>
+            {selectedStoreLabels.length > 0
+              ? selectedStoreLabels.join(", ")
+              : "Ingen valgt"}
+          </p>
+          <button
+            type="button"
+            aria-expanded={storesOpen}
+            onClick={() => setStoresOpen((current) => !current)}
+            className="min-h-11 shrink-0 rounded-md border border-zinc-300 px-3 text-sm font-medium"
+          >
+            {storesOpen ? "Luk" : "Ændr"}
+          </button>
+        </div>
+        {storesOpen ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {STORES.map((store) => {
+              const active = state.storeIds.includes(store.id);
+              return (
+                <button
+                  key={store.id}
+                  type="button"
+                  onClick={() => toggleStore(store.id)}
+                  className={`min-h-11 rounded-full px-3 py-2 text-sm font-medium ${
+                    active
+                      ? "bg-emerald-800 text-white"
+                      : "border border-zinc-300 bg-white text-zinc-800"
+                  }`}
+                >
+                  {store.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </section>
+
+      <FreezerBoard freezers={state.freezers} onChange={updateFreezers} />
 
       <div className="mt-6 flex flex-wrap gap-2">
         <button
@@ -493,13 +633,6 @@ export default function MadplanApp() {
           className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium"
         >
           {copied === "link" ? "Linket er kopieret" : "Kopiér link med valg"}
-        </button>
-        <button
-          type="button"
-          onClick={handleKeep}
-          className="min-h-11 rounded-md bg-amber-500 px-3 py-2 text-sm font-medium text-zinc-950"
-        >
-          Send til Google Keep
         </button>
         <button
           type="button"
@@ -580,8 +713,17 @@ export default function MadplanApp() {
       </details>
 
       {toast ? (
-        <div className="fixed inset-x-4 bottom-4 z-30 mx-auto max-w-lg rounded-xl bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg">
-          {toast}
+        <div className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-xl bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg">
+          <p>{toast}</p>
+          {undoState ? (
+            <button
+              type="button"
+              onClick={undoLastChange}
+              className="min-h-10 shrink-0 rounded-md bg-white px-3 text-sm font-medium text-zinc-900"
+            >
+              Fortryd
+            </button>
+          ) : null}
         </div>
       ) : null}
     </main>

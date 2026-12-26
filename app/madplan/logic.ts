@@ -1,5 +1,6 @@
+import { DEFAULT_BUSY_DAYS } from "./calendar";
 import { DEFAULT_FREEZERS } from "./freezer-defaults";
-import { dishMap, plannerDishes, tasteScore } from "./recipes";
+import { dishMap, inferDishTags, plannerDishes, tasteScore } from "./recipes";
 import { DEFAULT_STORE_IDS, labelsForStores } from "./stores";
 import type {
   Dish,
@@ -74,7 +75,10 @@ export function createDefaultState(): MadplanState {
     lockedDays: [],
     suggestionSeed: 0,
     autoRefresh: true,
+    emptyFreezerFirst: false,
     recipes: [],
+    busyDays: [...DEFAULT_BUSY_DAYS],
+    eatenDays: [],
   };
   return applySuggestions(state, false);
 }
@@ -112,19 +116,98 @@ export function freezerSummary(freezers: FreezerUnit[]) {
   };
 }
 
+export type DishFreezerMatch = {
+  matchedKeys: string[];
+  matchedLabels: string[];
+  matchedCount: number;
+  requiredCount: number;
+  availableQty: number;
+  coverage: number;
+  missingStoreItems: number;
+};
+
+function remainingFreezer(freezers: FreezerUnit[]): Map<string, number> {
+  const remaining = new Map<string, number>();
+  for (const item of allFreezerItems(freezers)) {
+    remaining.set(
+      item.freezerKey,
+      (remaining.get(item.freezerKey) ?? 0) + item.qty,
+    );
+  }
+  return remaining;
+}
+
+export function dishFreezerMatch(
+  dish: Dish,
+  freezers: FreezerUnit[],
+  remaining = remainingFreezer(freezers),
+): DishFreezerMatch {
+  const matchedKeys: string[] = [];
+  let availableQty = 0;
+  for (const key of dish.freezerKeys) {
+    const qty = remaining.get(key) ?? 0;
+    if (qty > 0) {
+      matchedKeys.push(key);
+      availableQty += qty;
+    }
+  }
+
+  let missingStoreItems = 0;
+  for (const ingredient of dish.ingredients) {
+    const keys = ingredient.freezerKeys ?? [];
+    const covered = keys.some((key) => (remaining.get(key) ?? 0) > 0);
+    if (!covered) missingStoreItems += 1;
+  }
+
+  const requiredCount = dish.freezerKeys.length;
+  const matchedCount = matchedKeys.length;
+  return {
+    matchedKeys,
+    matchedLabels: matchedKeys.map(freezerKeyLabel),
+    matchedCount,
+    requiredCount,
+    availableQty,
+    coverage: requiredCount === 0 ? 0 : matchedCount / requiredCount,
+    missingStoreItems,
+  };
+}
+
+export function freezerUsageLabel(count: number): string {
+  if (count <= 0) return "Bruger ingen aktuelle fryservarer";
+  if (count === 1) return "Bruger 1 fryservare";
+  return `Bruger ${count} fryservarer`;
+}
+
 function dishScore(
   dish: Dish,
   freezers: FreezerUnit[],
   storeIds: StoreId[],
   recipes: FamilyRecipe[],
+  emptyFreezerFirst = false,
 ): number {
-  const freezerHits = dish.freezerKeys.filter(
-    (key) => freezerQuantity(freezers, [key]) > 0,
-  ).length;
+  const match = dishFreezerMatch(dish, freezers);
   const offerHits = dish.offerStoreIds.filter((id) => storeIds.includes(id)).length;
   const catalogBoost = dish.source === "catalog" ? (dish.favorite ? 18 : 10) : 0;
+  if (emptyFreezerFirst) {
+    const catalogFreezerBoost =
+      dish.source === "catalog" && match.matchedCount > 0
+        ? dish.favorite
+          ? 55
+          : 40
+        : 0;
+    return (
+      match.coverage * 90 +
+      match.matchedCount * 45 +
+      match.availableQty * 8 +
+      (match.requiredCount > 0 && match.coverage === 1 ? 25 : 0) -
+      match.missingStoreItems * 16 +
+      catalogFreezerBoost +
+      tasteScore(dish, recipes) +
+      dish.health.vegetables / 20
+    );
+  }
   return (
-    freezerHits * 12 +
+    match.matchedCount * 12 +
     offerHits * 4 +
     dish.health.vegetables / 10 +
     tasteScore(dish, recipes) * 3 +
@@ -132,22 +215,37 @@ function dishScore(
   );
 }
 
+function rotateDishes(dishes: Dish[], seed: number): Dish[] {
+  if (dishes.length === 0) return dishes;
+  const offset = ((seed % dishes.length) + dishes.length) % dishes.length;
+  return [...dishes.slice(offset), ...dishes.slice(0, offset)];
+}
+
 export function rankedDishes(
   freezers: FreezerUnit[],
   storeIds: StoreId[],
   seed = 0,
   recipes: FamilyRecipe[] = [],
+  emptyFreezerFirst = false,
 ): Dish[] {
   const ranked = [...plannerDishes(recipes)].sort((a, b) => {
     const scoreDiff =
-      dishScore(b, freezers, storeIds, recipes) -
-      dishScore(a, freezers, storeIds, recipes);
+      dishScore(b, freezers, storeIds, recipes, emptyFreezerFirst) -
+      dishScore(a, freezers, storeIds, recipes, emptyFreezerFirst);
     if (scoreDiff !== 0) return scoreDiff;
     return a.title.localeCompare(b.title, "da");
   });
   if (ranked.length === 0) return ranked;
-  const offset = ((seed % ranked.length) + ranked.length) % ranked.length;
-  return [...ranked.slice(offset), ...ranked.slice(0, offset)];
+  if (!emptyFreezerFirst) return rotateDishes(ranked, seed);
+
+  const freezerHeavy = ranked.filter(
+    (dish) => dishFreezerMatch(dish, freezers).matchedCount > 0,
+  );
+  const rest = ranked.filter(
+    (dish) => dishFreezerMatch(dish, freezers).matchedCount === 0,
+  );
+  if (freezerHeavy.length === 0) return rotateDishes(ranked, seed);
+  return [...rotateDishes(freezerHeavy, seed), ...rest];
 }
 
 function consumeDish(
@@ -165,6 +263,91 @@ function consumeDish(
   return hits;
 }
 
+export function isQuickDish(dish: Dish): boolean {
+  if (typeof dish.prepMinutes === "number" && dish.prepMinutes <= 20) return true;
+  const tags = inferDishTags(dish);
+  if (tags.includes("Hurtig")) return true;
+  return /nugget|fish|pita|tortilla|toast|hurtig/i.test(
+    `${dish.title} ${dish.summary}`,
+  );
+}
+
+function pickSuggestedDish(
+  ranked: Dish[],
+  used: Set<string>,
+  remaining: Map<string, number>,
+  busy: boolean,
+  emptyFreezerFirst: boolean,
+): Dish | undefined {
+  const unused = ranked.filter((dish) => !used.has(dish.id));
+  const usesFreezer = (dish: Dish) =>
+    dish.freezerKeys.some((key) => (remaining.get(key) ?? 0) > 0);
+  if (emptyFreezerFirst) {
+    const freezerPool = unused.filter(usesFreezer);
+    const pool = freezerPool.length > 0 ? freezerPool : unused;
+    const scored = pool.map((dish) => ({
+      dish,
+      match: dishFreezerMatch(dish, [], remaining),
+    }));
+    const bestCoverage = Math.max(...scored.map((entry) => entry.match.coverage), 0);
+    const best = scored.filter((entry) => entry.match.coverage === bestCoverage);
+    const fewestMissing = Math.min(
+      ...best.map((entry) => entry.match.missingStoreItems),
+    );
+    const tight = best.filter(
+      (entry) => entry.match.missingStoreItems === fewestMissing,
+    );
+    if (busy) {
+      return tight.find((entry) => isQuickDish(entry.dish))?.dish ?? tight[0]?.dish;
+    }
+    return tight[0]?.dish;
+  }
+  if (busy) {
+    return (
+      unused.find((dish) => isQuickDish(dish) && usesFreezer(dish)) ??
+      unused.find((dish) => isQuickDish(dish)) ??
+      unused.find(usesFreezer) ??
+      unused[0]
+    );
+  }
+  return unused.find(usesFreezer) ?? unused[0];
+}
+
+export function eatPlannedDish(
+  state: MadplanState,
+  dayId: WeekdayId,
+): MadplanState {
+  if ((state.eatenDays ?? []).includes(dayId)) return state;
+  const dishId = state.week[dayId];
+  const dish = dishId ? dishMap(state.recipes).get(dishId) : null;
+  if (!dish) return state;
+
+  const remainingKeys = [...dish.freezerKeys];
+  const freezers = state.freezers.map((freezer) => ({
+    ...freezer,
+    drawers: freezer.drawers.map((drawer) => ({
+      ...drawer,
+      items: drawer.items
+        .map((item) => {
+          const index = remainingKeys.indexOf(item.freezerKey);
+          if (index === -1 || item.qty <= 0) return item;
+          remainingKeys.splice(index, 1);
+          return { ...item, qty: item.qty - 1 };
+        })
+        .filter((item) => item.qty > 0),
+    })),
+  }));
+
+  return {
+    ...state,
+    freezers,
+    eatenDays: [...(state.eatenDays ?? []), dayId],
+    lockedDays: state.lockedDays.includes(dayId)
+      ? state.lockedDays
+      : [...state.lockedDays, dayId],
+  };
+}
+
 export function applySuggestions(
   state: MadplanState,
   cycle: boolean,
@@ -175,9 +358,11 @@ export function applySuggestions(
     state.storeIds,
     seed,
     state.recipes,
+    state.emptyFreezerFirst,
   );
   const dishes = dishMap(state.recipes);
-  const locked = new Set(state.lockedDays);
+  const locked = new Set([...(state.lockedDays ?? []), ...(state.eatenDays ?? [])]);
+  const busy = new Set(state.busyDays ?? []);
   const used = new Set(
     WEEKDAYS.filter((day) => locked.has(day.id) && state.week[day.id]).map(
       (day) => state.week[day.id] as string,
@@ -195,12 +380,13 @@ export function applySuggestions(
 
   for (const day of WEEKDAYS) {
     if (locked.has(day.id) && week[day.id]) continue;
-    const next =
-      ranked.find(
-        (dish) =>
-          !used.has(dish.id) &&
-          dish.freezerKeys.some((key) => (remaining.get(key) ?? 0) > 0),
-      ) ?? ranked.find((dish) => !used.has(dish.id));
+    const next = pickSuggestedDish(
+      ranked,
+      used,
+      remaining,
+      busy.has(day.id),
+      state.emptyFreezerFirst,
+    );
     week[day.id] = next?.id ?? null;
     if (next) {
       used.add(next.id);
@@ -225,17 +411,6 @@ export function selectedDishes(
   return selectedDishIds(week)
     .map((id) => dishes.get(id))
     .filter((dish): dish is Dish => Boolean(dish));
-}
-
-function remainingFreezer(freezers: FreezerUnit[]): Map<string, number> {
-  const remaining = new Map<string, number>();
-  for (const item of allFreezerItems(freezers)) {
-    remaining.set(
-      item.freezerKey,
-      (remaining.get(item.freezerKey) ?? 0) + item.qty,
-    );
-  }
-  return remaining;
 }
 
 export function buildShoppingRows(

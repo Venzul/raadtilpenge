@@ -49,6 +49,7 @@ export type Dish = {
   tags?: string[];
   source?: "builtin" | "catalog";
   favorite?: boolean;
+  prepMinutes?: number;
 };
 
 export const RECIPE_TAGS = [
@@ -74,6 +75,7 @@ export type FamilyRecipe = {
   link: string;
   notes: string;
   favorite: boolean;
+  prepMinutes?: number;
 };
 
 export type VerifiedOffer = {
@@ -123,7 +125,16 @@ export type MadplanState = {
   lockedDays: WeekdayId[];
   suggestionSeed: number;
   autoRefresh: boolean;
+  emptyFreezerFirst: boolean;
   recipes: FamilyRecipe[];
+  busyDays: WeekdayId[];
+  eatenDays: WeekdayId[];
+  updatedAt?: string;
+};
+
+export type BusyDayNote = {
+  day: WeekdayId;
+  note: string;
 };
 
 export type ShoppingRow = {

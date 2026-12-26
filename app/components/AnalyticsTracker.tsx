@@ -13,7 +13,8 @@ export default function AnalyticsTracker() {
       !pathname ||
       pathname.startsWith("/admin") ||
       pathname === "/login" ||
-      pathname === "/madplan"
+      pathname === "/madplan" ||
+      pathname.startsWith("/madplan/")
     ) {
       return;
     }

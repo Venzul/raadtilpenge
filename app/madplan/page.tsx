@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import MadplanApp from "./MadplanApp";
 
 export const metadata: Metadata = {
-  title: "Madplan, tilbud og fryser",
+  title: "Madplan",
   description:
     "Vælg butikker, ret fryseren, gem familieopskrifter og planlæg ugens aftensmad.",
   robots: {

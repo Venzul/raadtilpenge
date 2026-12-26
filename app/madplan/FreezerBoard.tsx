@@ -15,6 +15,7 @@ function newId() {
 }
 
 export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) {
+  const [open, setOpen] = useState(false);
   const [view, setView] = useState<"both" | "1" | "2">("both");
   const [query, setQuery] = useState("");
   const summary = useMemo(() => freezerSummary(freezers), [freezers]);
@@ -77,15 +78,38 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
   );
 
   return (
-    <section className="mt-8">
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-zinc-900">Frysere</h2>
-          <p className="mt-1 text-sm text-zinc-600">
-            To frysere med 6 skuffer hver. Omdøb skufferne og ret indholdet, så
-            madplanen kan bruge det, I allerede har.
-          </p>
-        </div>
+    <section className="mt-4">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-sky-200 bg-white px-4 py-3 text-left"
+      >
+        <span>
+          <span className="block text-sm font-semibold text-zinc-900">
+            Frysere · Fryser 1 & 2 ({summary.totalQty} varer)
+          </span>
+          <span className="mt-0.5 block text-xs text-zinc-500">
+            {open ? "Skjul skuffer og indhold" : "Åbn for at rette indhold"}
+          </span>
+        </span>
+        <span
+          aria-hidden="true"
+          className={`text-lg text-sky-800 transition-transform ${
+            open ? "rotate-180" : ""
+          }`}
+        >
+          ▾
+        </span>
+      </button>
+
+      {open ? (
+        <>
+      <div className="mb-3 mt-3 flex flex-wrap items-end justify-between gap-3">
+        <p className="text-sm text-zinc-600">
+          To frysere med 6 skuffer hver. Omdøb skufferne og ret indholdet, så
+          madplanen kan bruge det, I allerede har.
+        </p>
         <div className="flex flex-wrap gap-2">
           {(
             [
@@ -330,6 +354,8 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
           </article>
         ))}
       </div>
+        </>
+      ) : null}
     </section>
   );
 }
