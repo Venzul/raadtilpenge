@@ -9,7 +9,12 @@ export default function AnalyticsTracker() {
   const previousPath = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!pathname || pathname.startsWith("/admin") || pathname === "/login") {
+    if (
+      !pathname ||
+      pathname.startsWith("/admin") ||
+      pathname === "/login" ||
+      pathname === "/madplan"
+    ) {
       return;
     }
 

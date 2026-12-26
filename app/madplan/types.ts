@@ -1,0 +1,150 @@
+export type StoreId =
+  | "rema1000"
+  | "superbrugsen"
+  | "kvickly"
+  | "netto"
+  | "lidl"
+  | "nemlig"
+  | "foetex"
+  | "bilka"
+  | "meny"
+  | "365discount"
+  | "spar"
+  | "minkobmand"
+  | "lovbjerg"
+  | "brugsen"
+  | "abclavpris";
+
+export type StoreOption = {
+  id: StoreId;
+  label: string;
+};
+
+export type HealthPillars = {
+  vegetables: number;
+  fish: number;
+  leanProtein: number;
+  wholegrain: number;
+};
+
+export type DishIngredient = {
+  name: string;
+  amount: string;
+  freezerKeys?: string[];
+  storeIds?: StoreId[];
+  offerPrice?: string;
+  numericPrice?: number;
+  staple?: boolean;
+};
+
+export type Dish = {
+  id: string;
+  title: string;
+  summary: string;
+  freezerKeys: string[];
+  offerStoreIds: StoreId[];
+  estimatedCost: number;
+  health: HealthPillars;
+  ingredients: DishIngredient[];
+  tags?: string[];
+  source?: "builtin" | "catalog";
+  favorite?: boolean;
+};
+
+export const RECIPE_TAGS = [
+  "Børnevenlig",
+  "Hurtig",
+  "Pasta",
+  "Dansk klassisk",
+  "Asiatisk",
+  "Ovnret",
+  "Fisk",
+  "Kylling",
+  "Oksekød",
+  "Vegetar",
+] as const;
+
+export type RecipeTag = (typeof RECIPE_TAGS)[number];
+
+export type FamilyRecipe = {
+  id: string;
+  title: string;
+  tags: RecipeTag[];
+  ingredients: string[];
+  link: string;
+  notes: string;
+  favorite: boolean;
+};
+
+export type VerifiedOffer = {
+  store: string;
+  storeIds: StoreId[];
+  item: string;
+  price: string;
+};
+
+export type FreezerItem = {
+  id: string;
+  name: string;
+  qty: number;
+  unit: string;
+  freezerKey: string;
+  category: string;
+};
+
+export type FreezerDrawer = {
+  id: string;
+  name: string;
+  items: FreezerItem[];
+};
+
+export type FreezerUnit = {
+  id: "1" | "2";
+  name: string;
+  drawers: FreezerDrawer[];
+};
+
+export type WeekdayId =
+  | "mandag"
+  | "tirsdag"
+  | "onsdag"
+  | "torsdag"
+  | "fredag"
+  | "lordag"
+  | "sondag";
+
+export type WeekPlan = Record<WeekdayId, string | null>;
+
+export type MadplanState = {
+  version: 2;
+  storeIds: StoreId[];
+  freezers: FreezerUnit[];
+  week: WeekPlan;
+  lockedDays: WeekdayId[];
+  suggestionSeed: number;
+  autoRefresh: boolean;
+  recipes: FamilyRecipe[];
+};
+
+export type ShoppingRow = {
+  name: string;
+  amount: string;
+  dishIds: string[];
+  dishTitles: string[];
+  inFreezer: boolean;
+  freezerNote: string | null;
+  storeLabel: string;
+  priceLabel: string;
+  numericPrice: number | null;
+  staple: boolean;
+};
+
+export type HealthReport = {
+  score: number;
+  grade: string;
+  vegetables: number;
+  fish: number;
+  leanProtein: number;
+  wholegrain: number;
+  summary: string;
+};
