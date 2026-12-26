@@ -158,6 +158,20 @@ export type WeekdayId =
 
 export type WeekPlan = Record<WeekdayId, string | null>;
 
+export type DayServings = 2 | 4 | 6;
+
+export type DayServingsMap = Partial<Record<WeekdayId, DayServings>>;
+
+export type ShoppingGroupBy = "standard" | "category" | "store";
+
+export type GroceryCategory =
+  | "Grønt & frugt"
+  | "Mejeri & æg"
+  | "Kød & fisk"
+  | "Brød & kolonial"
+  | "Frost & øvrige"
+  | "Husholdning";
+
 export type EatenFreezerDecrement = {
   freezerId: "1" | "2";
   drawerId: string;
@@ -208,6 +222,11 @@ export type MadplanState = {
   extraPurchases: ExtraPurchase[];
   planDays: number;
   omittedShoppingKeys: string[];
+  /** Experimental features. Missing/false keeps the classic madplan. */
+  betaMode: boolean;
+  doublePortionDays: WeekdayId[];
+  dayServings: DayServingsMap;
+  shoppingGroupBy: ShoppingGroupBy;
   updatedAt?: string;
 };
 
@@ -243,6 +262,9 @@ export type ShoppingRow = {
   cheapestStoreId: StoreId | null;
   cheapestStoreIds: StoreId[];
   otherStoreNote: string | null;
+  mergedWeekly?: boolean;
+  recipeNumericPrice?: number | null;
+  stapleNumericPrice?: number | null;
 };
 
 export type HealthReport = {

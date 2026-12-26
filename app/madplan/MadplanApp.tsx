@@ -3,10 +3,24 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { busyNoteForDay, plannedWeekInfo } from "./calendar";
+import {
+  DAY_SERVINGS_OPTIONS,
+  canCookDouble,
+  dayCookScale,
+  leftoverSourceDay,
+  leftoverTitle,
+  servingsForDay,
+  thawBadgeText,
+  thawFreezerLabels,
+  thawReminderLines,
+  groupShoppingRows,
+} from "./beta";
+import BetaToggle from "./BetaToggle";
 import DayMoveControls from "./DayMoveControls";
 import DishHealthBadge from "./DishHealthBadge";
 import FreezerBoard from "./FreezerBoard";
 import HealthInfo, { NutritionGrid } from "./HealthInfo";
+import OnlineCartPanel from "./OnlineCartPanel";
 import PantryBoard from "./PantryBoard";
 import MadplanNav from "./MadplanNav";
 import RecipeFilterBar from "./RecipeFilterBar";
@@ -64,9 +78,11 @@ import {
 } from "./stores";
 import { mp } from "./theme";
 import type {
+  DayServings,
   Dish,
   MadplanState,
   RecipeFilter,
+  ShoppingGroupBy,
   StoreId,
   WeekdayId,
   WeeklyStaple,
@@ -271,6 +287,8 @@ export default function MadplanApp() {
   const [onHandOpen, setOnHandOpen] = useState(false);
   const [listView, setListView] = useState<"all" | "store">("all");
   const [weekHealthOpen, setWeekHealthOpen] = useState(false);
+  const [thawOpen, setThawOpen] = useState(true);
+  const [cartOpen, setCartOpen] = useState(false);
   const [recipeDay, setRecipeDay] = useState<WeekdayId | null>(null);
   const [desktopDrag, setDesktopDrag] = useState(false);
   const [dragDay, setDragDay] = useState<WeekdayId | null>(null);
@@ -316,10 +334,34 @@ export default function MadplanApp() {
   const planDays = clampPlanDays(state.planDays);
   const plannedDays = useMemo(() => activeWeekdays(planDays), [planDays]);
   const weekInfo = useMemo(() => plannedWeekInfo(), []);
-  const dishes = useMemo(
-    () => selectedDishes(state.week, state.recipes, planDays),
-    [state.week, state.recipes, planDays],
-  );
+  const betaMode = Boolean(state.betaMode);
+  const dishes = useMemo(() => {
+    if (!betaMode) return selectedDishes(state.week, state.recipes, planDays);
+    const leftoverDays = new Set(
+      plannedDays
+        .map((day) => day.id)
+        .filter((dayId) =>
+          leftoverSourceDay(
+            dayId,
+            state.week,
+            state.doublePortionDays,
+            planDays,
+          ),
+        ),
+    );
+    return plannedDays
+      .filter((day) => state.week[day.id] && !leftoverDays.has(day.id))
+      .map((day) => dishesById.get(state.week[day.id] as string))
+      .filter((dish): dish is Dish => Boolean(dish));
+  }, [
+    betaMode,
+    plannedDays,
+    planDays,
+    state.week,
+    state.recipes,
+    state.doublePortionDays,
+    dishesById,
+  ]);
   const rows = useMemo(
     () =>
       buildShoppingRows(
@@ -332,6 +374,13 @@ export default function MadplanApp() {
         planDays,
         state.extraPurchases,
         state.omittedShoppingKeys,
+        betaMode
+          ? {
+              betaMode: true,
+              doublePortionDays: state.doublePortionDays,
+              dayServings: state.dayServings,
+            }
+          : {},
       ),
     [
       state.week,
@@ -343,6 +392,9 @@ export default function MadplanApp() {
       planDays,
       state.extraPurchases,
       state.omittedShoppingKeys,
+      betaMode,
+      state.doublePortionDays,
+      state.dayServings,
     ],
   );
   const totals = useMemo(() => shoppingTotals(rows), [rows]);
@@ -431,6 +483,39 @@ export default function MadplanApp() {
   const weeklyBuyRows = buyRows.filter((row) => row.weeklyStaple);
   const extraBuyRows = buyRows.filter((row) => row.extraPurchase);
   const onHandRows = rows.filter(isShoppingRowOnHand);
+  const shoppingGroupBy: ShoppingGroupBy = betaMode
+    ? state.shoppingGroupBy ?? "standard"
+    : "standard";
+  const groupedBuyList =
+    shoppingGroupBy === "standard"
+      ? []
+      : groupShoppingRows(buyRows, shoppingGroupBy);
+  const thawLines = useMemo(() => {
+    if (!betaMode) return [];
+    return thawReminderLines(
+      plannedDays.map((day) => {
+        const leftoverFrom = leftoverSourceDay(
+          day.id,
+          state.week,
+          state.doublePortionDays,
+          planDays,
+        );
+        if (leftoverFrom) return { dayId: day.id, labels: [] };
+        const dishId = state.week[day.id];
+        const dish = dishId ? dishesById.get(dishId) : null;
+        const match = dish ? dishFreezerMatch(dish, state.freezers) : null;
+        return { dayId: day.id, labels: thawFreezerLabels(match) };
+      }),
+    );
+  }, [
+    betaMode,
+    plannedDays,
+    state.week,
+    state.doublePortionDays,
+    state.freezers,
+    planDays,
+    dishesById,
+  ]);
 
   function persist(next: MadplanState, syncUrl = true) {
     const recipeFilterToSave = draftFilterRef.current ?? next.recipeFilter;
@@ -464,7 +549,15 @@ export default function MadplanApp() {
   }
 
   function toggleEaten(dayId: WeekdayId) {
-    if (!state.week[dayId]) return;
+    const leftoverFrom = betaMode
+      ? leftoverSourceDay(
+          dayId,
+          state.week,
+          state.doublePortionDays,
+          planDays,
+        )
+      : null;
+    if (!state.week[dayId] && !leftoverFrom) return;
     if (state.eatenDays.includes(dayId)) {
       const restored = Boolean(state.eatenRecords?.[dayId]);
       persist(uneatPlannedDish(state, dayId));
@@ -585,8 +678,57 @@ export default function MadplanApp() {
     });
   }
 
+  function toggleBetaMode() {
+    persist({ ...state, betaMode: !betaMode, recipeFilter }, false);
+  }
+
+  function toggleDoublePortion(dayId: WeekdayId) {
+    const current = state.doublePortionDays ?? [];
+    const doublePortionDays = current.includes(dayId)
+      ? current.filter((id) => id !== dayId)
+      : [...current, dayId];
+    persist({ ...state, doublePortionDays, recipeFilter }, false);
+  }
+
+  function clearLeftovers(dayId: WeekdayId) {
+    const source = leftoverSourceDay(
+      dayId,
+      state.week,
+      state.doublePortionDays,
+      planDays,
+    );
+    if (!source) return;
+    persist(
+      {
+        ...state,
+        doublePortionDays: (state.doublePortionDays ?? []).filter(
+          (id) => id !== source,
+        ),
+        recipeFilter,
+      },
+      false,
+    );
+  }
+
+  function updateDayServings(dayId: WeekdayId, servings: DayServings) {
+    persist(
+      {
+        ...state,
+        dayServings: { ...(state.dayServings ?? {}), [dayId]: servings },
+        recipeFilter,
+      },
+      false,
+    );
+  }
+
+  function updateShoppingGroupBy(next: ShoppingGroupBy) {
+    persist({ ...state, shoppingGroupBy: next, recipeFilter }, false);
+  }
+
   async function handleCopyList() {
-    const ok = await copyText(shoppingListPlainText(rows, totals));
+    const ok = await copyText(
+      shoppingListPlainText(rows, totals, shoppingGroupBy),
+    );
     if (ok) {
       setCopied("list");
       showToast("Indkøbslisten er kopieret.");
@@ -603,7 +745,9 @@ export default function MadplanApp() {
   }
 
   async function handleKeep() {
-    const ok = await copyText(shoppingListPlainText(rows, totals));
+    const ok = await copyText(
+      shoppingListPlainText(rows, totals, shoppingGroupBy),
+    );
     window.open("https://keep.google.com/", "_blank", "noopener,noreferrer");
     if (ok) {
       setCopied("keep");
@@ -631,8 +775,18 @@ export default function MadplanApp() {
             {weekInfo.headerLabel} · {PLAN_SERVINGS}
           </p>
         </div>
-        <SyncStatusBadge />
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <BetaToggle active={betaMode} onToggle={toggleBetaMode} />
+          <SyncStatusBadge />
+        </div>
       </header>
+
+      {betaMode ? (
+        <p className="mb-4 rounded-2xl border border-[#CDE8D8] bg-[#ECF7F1] px-3 py-2 text-xs leading-5 text-[#1E7A56]">
+          Beta er slået til: dobbeltportioner, tø-op-huskeliste, sammenlagte
+          ugevarer, indkøbsgrupper, kuverter pr. dag og Nemlig/BilkaToGo.
+        </p>
+      ) : null}
 
       <MadplanNav recipeCount={state.recipes.length} />
 
@@ -953,6 +1107,33 @@ export default function MadplanApp() {
             const matchingOffers = dish
               ? dish.offerStoreIds.filter((id) => state.storeIds.includes(id))
               : [];
+            const leftoverFrom = betaMode
+              ? leftoverSourceDay(
+                  day.id,
+                  state.week,
+                  state.doublePortionDays,
+                  planDays,
+                )
+              : null;
+            const leftoverDishId = leftoverFrom ? state.week[leftoverFrom] : null;
+            const leftoverDish = leftoverDishId
+              ? dishesById.get(leftoverDishId) ?? null
+              : null;
+            const isLeftover = Boolean(leftoverFrom && leftoverDish);
+            const thawLabels = betaMode && !isLeftover
+              ? thawFreezerLabels(freezerMatch)
+              : [];
+            const thawText = thawBadgeText(thawLabels);
+            const showDouble =
+              betaMode &&
+              canCookDouble(
+                day.id,
+                state.week,
+                state.doublePortionDays,
+                planDays,
+              );
+            const doubleOn = (state.doublePortionDays ?? []).includes(day.id);
+            const dayServings = servingsForDay(state.dayServings, day.id);
             const isDropTarget = dropDay === day.id && dragDay !== day.id;
             if (!active) {
               return (
@@ -974,7 +1155,7 @@ export default function MadplanApp() {
             return (
               <article
                 key={day.id}
-                draggable={desktopDrag && Boolean(dish)}
+                draggable={desktopDrag && Boolean(dish) && !isLeftover}
                 className={`overflow-hidden rounded-2xl border shadow-[0_8px_24px_rgba(62,48,28,0.05)] ${
                   isDropTarget
                     ? "border-[#1E7A56] bg-white ring-2 ring-[#CDE8D8]"
@@ -984,7 +1165,13 @@ export default function MadplanApp() {
                 } ${dish ? "cursor-pointer" : ""} ${
                   dragDay === day.id ? "opacity-60" : ""
                 } ${desktopDrag && dish ? "md:cursor-grab" : ""}`}
-                onClick={() => openRecipe(day.id)}
+                onClick={() => {
+                  if (isLeftover && leftoverFrom) {
+                    openRecipe(leftoverFrom);
+                    return;
+                  }
+                  openRecipe(day.id);
+                }}
                 onDragStart={(event) => {
                   const target = event.target as HTMLElement;
                   if (
@@ -1039,9 +1226,13 @@ export default function MadplanApp() {
                       className="min-h-11 min-w-0 flex-1 text-left"
                       onClick={(event) => {
                         event.stopPropagation();
+                        if (isLeftover && leftoverFrom) {
+                          openRecipe(leftoverFrom);
+                          return;
+                        }
                         openRecipe(day.id);
                       }}
-                      disabled={!dish}
+                      disabled={!dish && !isLeftover}
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex rounded-full bg-[#ECF7F1] px-2.5 py-1 text-[11px] font-semibold text-[#1E7A56]">
@@ -1058,7 +1249,11 @@ export default function MadplanApp() {
                           </span>
                         ) : null}
                       </div>
-                      {dish ? (
+                      {isLeftover && leftoverFrom && leftoverDish ? (
+                        <h3 className="mt-2 text-base font-semibold leading-6 text-[#2A2722]">
+                          {leftoverTitle(leftoverFrom, leftoverDish.title)}
+                        </h3>
+                      ) : dish ? (
                         <h3 className="mt-2 text-base font-semibold leading-6 text-[#2A2722]">
                           {dish.title}
                         </h3>
@@ -1083,7 +1278,27 @@ export default function MadplanApp() {
                     </label>
                   </div>
 
-                  {dish ? (
+                  {isLeftover ? (
+                    <div className="mt-2">
+                      <div className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#6B645A]">
+                        <span>0 min.</span>
+                        <span className="rounded-full bg-[#F3EFE6] px-2 py-0.5 font-medium text-[#6B645A]">
+                          Rester
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs text-[#6B645A]">Ca. {formatKr(0)}</p>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          clearLeftovers(day.id);
+                        }}
+                        className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-[#E8E3D9] bg-white px-3 text-sm font-semibold text-[#5C564C]"
+                      >
+                        Fjern rester
+                      </button>
+                    </div>
+                  ) : dish ? (
                     <div className="mt-2">
                       <div className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#6B645A]">
                         {typeof dish.prepMinutes === "number" ? (
@@ -1113,6 +1328,52 @@ export default function MadplanApp() {
                         {dish ? <DishHealthBadge dish={dish} /> : null}
                         <span className="ml-auto text-[#1E7A56]">Se opskrift ›</span>
                       </div>
+                      {thawText ? (
+                        <p className="mt-2 inline-flex rounded-full bg-[#EBF6FA] px-2.5 py-1 text-xs font-semibold text-[#1E6B87]">
+                          {thawText}
+                        </p>
+                      ) : null}
+                      {betaMode ? (
+                        <div
+                          className="mt-3 flex flex-wrap items-center gap-2"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <div className="inline-flex rounded-full border border-[#E8E3D9] bg-[#FAF8F3] p-0.5">
+                            {DAY_SERVINGS_OPTIONS.map((servings) => (
+                              <button
+                                key={servings}
+                                type="button"
+                                aria-pressed={dayServings === servings}
+                                onClick={() => updateDayServings(day.id, servings)}
+                                className={`min-h-9 rounded-full px-2.5 text-xs font-semibold ${
+                                  dayServings === servings
+                                    ? "bg-[#1E7A56] text-white"
+                                    : "text-[#5C564C]"
+                                }`}
+                              >
+                                {servings}
+                              </button>
+                            ))}
+                            <span className="self-center px-2 text-[11px] font-medium text-[#6B645A]">
+                              pers.
+                            </span>
+                          </div>
+                          {showDouble ? (
+                            <button
+                              type="button"
+                              aria-pressed={doubleOn}
+                              onClick={() => toggleDoublePortion(day.id)}
+                              className={`min-h-11 rounded-xl px-3 text-xs font-semibold ${
+                                doubleOn
+                                  ? "bg-[#D96B38] text-white"
+                                  : "border border-[#E8E3D9] bg-white text-[#5C564C]"
+                              }`}
+                            >
+                              Lav dobbelt (rester i morgen)
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
                       <p className="mt-2 text-xs text-[#6B645A]">
                         Ca. {formatKr(dayCosts[day.id] ?? 0)}
                         {reason ? ` · ${reason}` : ""}
@@ -1136,19 +1397,21 @@ export default function MadplanApp() {
                     </div>
                   ) : null}
 
-                  <DayDishSelect
-                    dayId={day.id}
-                    value={dishId ?? ""}
-                    dishes={dropdownDishes}
-                    onChange={setDayDish}
-                  />
+                  {isLeftover ? null : (
+                    <DayDishSelect
+                      dayId={day.id}
+                      value={dishId ?? ""}
+                      dishes={dropdownDishes}
+                      onChange={setDayDish}
+                    />
+                  )}
                 </div>
 
                 <div
                   className="flex flex-nowrap items-center gap-2 border-t border-[#E8E3D9] bg-[#FAF8F3] px-3 py-2"
                   onClick={(event) => event.stopPropagation()}
                 >
-                  {dish ? (
+                  {dish || isLeftover ? (
                     <button
                       type="button"
                       aria-pressed={eaten}
@@ -1190,6 +1453,35 @@ export default function MadplanApp() {
               .join(" · ")}
           </p>
         ) : null}
+
+        {betaMode && thawLines.length > 0 ? (
+          <div className="mt-4 overflow-hidden rounded-2xl border border-[#C9E4EF] bg-[#EBF6FA]">
+            <button
+              type="button"
+              aria-expanded={thawOpen}
+              onClick={() => setThawOpen((current) => !current)}
+              className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left"
+            >
+              <span>
+                <span className="block text-sm font-semibold text-[#1E6B87]">
+                  Tø-op-huskeliste
+                </span>
+                <span className="block text-xs text-[#3D6F82]">
+                  {thawLines.length} frostvare
+                  {thawLines.length === 1 ? "" : "r"} skal tages op aftenen før
+                </span>
+              </span>
+              <span className="text-sm font-medium text-[#1E6B87]">
+                {thawOpen ? "Skjul" : "Vis"}
+              </span>
+            </button>
+            {thawOpen ? (
+              <p className="border-t border-[#C9E4EF] px-4 py-3 text-sm leading-6 text-[#1E6B87]">
+                {thawLines.join(" · ")}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       <section className="mt-8 scroll-mt-36">
@@ -1201,13 +1493,24 @@ export default function MadplanApp() {
               er samlet for sig, så I kun køber det, der mangler.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleKeep}
-            className={`${mp.btnWarm} w-full sm:w-auto`}
-          >
-            {copied === "keep" ? "Listen er kopieret" : "Send til Google Keep"}
-          </button>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <button
+              type="button"
+              onClick={handleKeep}
+              className={`${mp.btnWarm} w-full sm:w-auto`}
+            >
+              {copied === "keep" ? "Listen er kopieret" : "Send til Google Keep"}
+            </button>
+            {betaMode ? (
+              <button
+                type="button"
+                onClick={() => setCartOpen(true)}
+                className={`${mp.btnSecondary} w-full sm:w-auto`}
+              >
+                Handl hos Nemlig / BilkaToGo
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
@@ -1256,30 +1559,80 @@ export default function MadplanApp() {
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-2">
-          {(
-            [
-              ["all", "Samlet liste"],
-              ["store", "Pr. billigste butik"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setListView(id)}
-              className={`min-h-11 rounded-full px-4 py-2 text-sm font-medium ${
-                listView === id
-                  ? "bg-[#1E7A56] text-white"
-                  : "border border-[#E8E3D9] bg-white text-[#2A2722]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {betaMode ? (
+          <div className="mt-3 grid grid-cols-3 gap-1 rounded-full border border-[#E8E3D9] bg-white p-1">
+            {(
+              [
+                ["standard", "Standard"],
+                ["category", "Varekategori"],
+                ["store", "Butik"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={shoppingGroupBy === id}
+                onClick={() => updateShoppingGroupBy(id)}
+                className={`min-h-11 rounded-full px-2 text-xs font-semibold sm:text-sm ${
+                  shoppingGroupBy === id
+                    ? "bg-[#1E7A56] text-white"
+                    : "text-[#5C564C]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {(
+              [
+                ["all", "Samlet liste"],
+                ["store", "Pr. billigste butik"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setListView(id)}
+                className={`min-h-11 rounded-full px-4 py-2 text-sm font-medium ${
+                  listView === id
+                    ? "bg-[#1E7A56] text-white"
+                    : "border border-[#E8E3D9] bg-white text-[#2A2722]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="mt-4">
           <h3 className="mb-2 text-sm font-semibold text-[#2A2722]">Skal købes</h3>
+          {betaMode && shoppingGroupBy !== "standard" ? (
+            <div className="space-y-3">
+              {groupedBuyList.map(([group, groupRows]) => (
+                <div
+                  key={group}
+                  className="overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white"
+                >
+                  <p className="border-b border-[#E8E3D9] bg-[#FAF8F3] px-4 py-2 text-sm font-semibold text-[#2A2722]">
+                    {group}
+                  </p>
+                  <ul className="divide-y divide-[#E8E3D9]">
+                    {groupRows.map((row) => (
+                      <ShoppingListItem
+                        key={row.id}
+                        row={row}
+                        onToggleOmit={toggleOmitShopping}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#8A8175]">
             Skal købes til retter
           </p>
@@ -1319,6 +1672,8 @@ export default function MadplanApp() {
                 />
               ))}
             </ul>
+          )}
+            </>
           )}
           {omittedRecipeRows.length > 0 ? (
             <ul className="mt-3 divide-y divide-[#E8E3D9] overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
@@ -1456,7 +1811,30 @@ export default function MadplanApp() {
           freezers={state.freezers}
           pantry={state.pantry}
           onClose={() => setRecipeDay(null)}
+          servingsLabel={
+            betaMode && recipeDay
+              ? `${
+                  servingsForDay(state.dayServings, recipeDay) *
+                  ((state.doublePortionDays ?? []).includes(recipeDay) ? 2 : 1)
+                } personer`
+              : undefined
+          }
+          amountScale={
+            betaMode && recipeDay
+              ? dayCookScale(
+                  recipeDay,
+                  state.week,
+                  state.doublePortionDays,
+                  state.dayServings,
+                  planDays,
+                )
+              : 1
+          }
         />
+      ) : null}
+
+      {betaMode && cartOpen ? (
+        <OnlineCartPanel rows={buyRows} onClose={() => setCartOpen(false)} />
       ) : null}
 
       {toast ? (

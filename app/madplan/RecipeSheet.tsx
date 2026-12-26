@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
+import { scaleAmountText } from "./beta";
 import { freezerQuantity } from "./logic";
 import { PLAN_SERVINGS } from "./offers";
 import { ingredientPantryCoverage } from "./pantry";
@@ -14,6 +15,8 @@ type RecipeSheetProps = {
   freezers: FreezerUnit[];
   pantry: PantryShelf[];
   onClose: () => void;
+  servingsLabel?: string;
+  amountScale?: number;
 };
 
 function ingredientInFreezer(dishIngredientKeys: string[] | undefined, freezers: FreezerUnit[]) {
@@ -27,6 +30,8 @@ export default function RecipeSheet({
   freezers,
   pantry,
   onClose,
+  servingsLabel,
+  amountScale = 1,
 }: RecipeSheetProps) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -98,7 +103,7 @@ export default function RecipeSheet({
               </span>
             ) : null}
             <span className="rounded-full bg-[#F3EFE6] px-2.5 py-1 text-xs font-medium text-[#5C564C]">
-              {PLAN_SERVINGS}
+              {servingsLabel ?? PLAN_SERVINGS}
             </span>
             {tags.map((tag) => (
               <span
@@ -121,7 +126,9 @@ export default function RecipeSheet({
                   <li key={`${ingredient.name}-${ingredient.amount}`} className="px-3 py-2.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <p className="font-medium text-[#2A2722]">{ingredient.name}</p>
-                      <p className="text-sm text-[#6B645A]">{ingredient.amount}</p>
+                      <p className="text-sm text-[#6B645A]">
+                        {scaleAmountText(ingredient.amount, amountScale)}
+                      </p>
                     </div>
                     {inFreezer || inPantry ? (
                       <div className="mt-1 flex flex-wrap gap-1.5">
