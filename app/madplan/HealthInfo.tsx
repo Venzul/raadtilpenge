@@ -5,7 +5,6 @@ import { useId, useState, type ReactNode } from "react";
 type HealthInfoProps = {
   title: string;
   children: ReactNode;
-  compact?: boolean;
 };
 
 export function NutritionGrid({
@@ -35,7 +34,7 @@ export function NutritionGrid({
 
   return (
     <div className="mt-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+      <p className="text-xs font-semibold tracking-wide text-emerald-800">
         {label}
       </p>
       <dl className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
@@ -51,16 +50,12 @@ export function NutritionGrid({
   );
 }
 
-export default function HealthInfo({
-  title,
-  children,
-  compact = false,
-}: HealthInfoProps) {
+export default function HealthInfo({ title, children }: HealthInfoProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
 
   return (
-    <div className={compact ? "inline-flex flex-col items-center" : "w-full"}>
+    <div className={open ? "w-full" : "inline-flex flex-col items-start"}>
       <button
         type="button"
         aria-expanded={open}
