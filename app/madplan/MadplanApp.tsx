@@ -21,9 +21,11 @@ import {
   applySuggestions,
   buildShoppingRows,
   clampPlanDays,
+  dayBuyCosts,
   dishFreezerMatch,
   eatPlannedDish,
   uneatPlannedDish,
+  formatBuyBreakdown,
   formatKr,
   freezerKeyLabel,
   freezerUsageLabel,
@@ -33,7 +35,9 @@ import {
   isQuickDish,
   matchingPlannerDishes,
   parseRetterParam,
+  isShoppingRowActiveBuy,
   isShoppingRowOnHand,
+  isShoppingRowOmitted,
   rankedDishes,
   recipeFilterIsActive,
   retterQuery,
@@ -73,7 +77,9 @@ function groupedBuyRows(rows: ReturnType<typeof buildShoppingRows>) {
   const groups = new Map<string, typeof rows>();
   for (const row of rows.filter(
     (entry) =>
-      !isShoppingRowOnHand(entry) && !entry.weeklyStaple && !entry.extraPurchase,
+      isShoppingRowActiveBuy(entry) &&
+      !entry.weeklyStaple &&
+      !entry.extraPurchase,
   )) {
     const keys =
       row.cheapestStoreIds.length > 0
@@ -125,50 +131,85 @@ const DayDishSelect = memo(
 
 function ShoppingListItem({
   row,
+  onToggleOmit,
 }: {
   row: ReturnType<typeof buildShoppingRows>[number];
+  onToggleOmit?: (row: ReturnType<typeof buildShoppingRows>[number]) => void;
 }) {
   const onHand = isShoppingRowOnHand(row);
+  const omitted = isShoppingRowOmitted(row);
+  const canOmit =
+    Boolean(onToggleOmit) &&
+    !row.weeklyStaple &&
+    !row.extraPurchase &&
+    !onHand;
   return (
-    <li className="px-4 py-3.5">
+    <li className={`px-4 py-3.5 ${omitted ? "bg-[#FAF8F3]" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-medium text-[#2A2722]">{row.displayName}</p>
-        <span
-          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-            row.freezerNote === "Har i fryseren"
-              ? "bg-[#EBF6FA] text-[#1E6B87]"
-              : row.freezerNote === "Har på tørlager"
-                ? "bg-[#FDF5E6] text-[#9A5B13]"
-                : row.freezerNote === "Delvist i fryseren" ||
-                    row.freezerNote === "Delvist på tørlager"
-                  ? "bg-[#F3EEF8] text-[#5B3D86]"
-                  : "bg-[#FFF1EA] text-[#D96B38]"
+        <p
+          className={`font-medium ${
+            omitted ? "text-[#8A8175] line-through" : "text-[#2A2722]"
           }`}
         >
-          {row.freezerNote}
-        </span>
+          {row.displayName}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+              omitted
+                ? "bg-[#F3EFE6] text-[#6B645A]"
+                : row.freezerNote === "Har i fryseren"
+                  ? "bg-[#EBF6FA] text-[#1E6B87]"
+                  : row.freezerNote === "Har på tørlager"
+                    ? "bg-[#FDF5E6] text-[#9A5B13]"
+                    : row.freezerNote === "Delvist i fryseren" ||
+                        row.freezerNote === "Delvist på tørlager"
+                      ? "bg-[#F3EEF8] text-[#5B3D86]"
+                      : "bg-[#FFF1EA] text-[#D96B38]"
+            }`}
+          >
+            {omitted ? "Undlades" : row.freezerNote}
+          </span>
+          {canOmit ? (
+            <button
+              type="button"
+              onClick={() => onToggleOmit?.(row)}
+              className="inline-flex min-h-11 items-center rounded-xl border border-[#E8E3D9] bg-white px-3 text-xs font-semibold text-[#5C564C] hover:bg-[#FAF8F3]"
+            >
+              {omitted ? "Medtag" : "Undlad"}
+            </button>
+          ) : null}
+        </div>
       </div>
-      <p className="mt-1 text-sm text-[#6B645A]">{row.amount}</p>
+      <p className={`mt-1 text-sm ${omitted ? "text-[#A39A8C]" : "text-[#6B645A]"}`}>
+        {row.amount}
+      </p>
       {!onHand ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {row.cheapestStoreLabel ? (
             <p
               className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                row.priceKind === "offer"
-                  ? "bg-[#FFF1EA] text-[#D96B38]"
-                  : "bg-[#F3EFE6] text-[#6B645A]"
+                omitted
+                  ? "bg-[#F3EFE6] text-[#8A8175]"
+                  : row.priceKind === "offer"
+                    ? "bg-[#FFF1EA] text-[#D96B38]"
+                    : "bg-[#F3EFE6] text-[#6B645A]"
               }`}
             >
               {row.cheapestStoreLabel}
             </p>
           ) : null}
           {row.priceLabel &&
-          (row.priceKind === "estimate" || row.quantity > 1) ? (
+          (row.priceKind === "estimate" ||
+            row.priceKind === "omitted" ||
+            row.quantity > 1) ? (
             <p
               className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                row.priceKind === "offer"
-                  ? "bg-[#FFF1EA] text-[#D96B38]"
-                  : "bg-[#ECF7F1] text-[#1E7A56]"
+                omitted
+                  ? "bg-[#F3EFE6] text-[#8A8175]"
+                  : row.priceKind === "offer"
+                    ? "bg-[#FFF1EA] text-[#D96B38]"
+                    : "bg-[#ECF7F1] text-[#1E7A56]"
               }`}
             >
               {row.priceLabel}
@@ -289,6 +330,7 @@ export default function MadplanApp() {
         state.weeklyStaples,
         planDays,
         state.extraPurchases,
+        state.omittedShoppingKeys,
       ),
     [
       state.week,
@@ -299,9 +341,14 @@ export default function MadplanApp() {
       state.weeklyStaples,
       planDays,
       state.extraPurchases,
+      state.omittedShoppingKeys,
     ],
   );
   const totals = useMemo(() => shoppingTotals(rows), [rows]);
+  const dayCosts = useMemo(
+    () => dayBuyCosts(state.week, rows, planDays),
+    [state.week, rows, planDays],
+  );
   const health = useMemo(() => healthForDishes(dishes), [dishes]);
   const weekHealth = useMemo(
     () => weekHealthExplanation(dishes, health),
@@ -375,9 +422,13 @@ export default function MadplanApp() {
   const recipeDish = recipeDishId ? dishesById.get(recipeDishId) ?? null : null;
   const recipeDayLabel =
     WEEKDAYS.find((day) => day.id === recipeDay)?.label ?? "";
-  const buyRows = rows.filter((row) => !isShoppingRowOnHand(row));
+  const buyRows = rows.filter(isShoppingRowActiveBuy);
   const recipeBuyRows = buyRows.filter(
     (row) => !row.weeklyStaple && !row.extraPurchase,
+  );
+  const omittedRecipeRows = rows.filter(
+    (row) =>
+      isShoppingRowOmitted(row) && !row.weeklyStaple && !row.extraPurchase,
   );
   const weeklyBuyRows = buyRows.filter((row) => row.weeklyStaple);
   const extraBuyRows = buyRows.filter((row) => row.extraPurchase);
@@ -491,6 +542,14 @@ export default function MadplanApp() {
 
   function updateExtraPurchases(extraPurchases: ExtraPurchase[]) {
     persist({ ...state, extraPurchases, recipeFilter }, false);
+  }
+
+  function toggleOmitShopping(row: ReturnType<typeof buildShoppingRows>[number]) {
+    const current = state.omittedShoppingKeys ?? [];
+    const omittedShoppingKeys = current.includes(row.id)
+      ? current.filter((key) => key !== row.id)
+      : [...current, row.id];
+    persist({ ...state, omittedShoppingKeys, recipeFilter }, false);
   }
 
   function updateRecipeFilter(nextFilter: RecipeFilter) {
@@ -1057,7 +1116,7 @@ export default function MadplanApp() {
                         <span className="ml-auto text-[#1E7A56]">Se opskrift ›</span>
                       </div>
                       <p className="mt-2 text-xs text-[#6B645A]">
-                        Ca. {formatKr(dish.estimatedCost)}
+                        Ca. {formatKr(dayCosts[day.id] ?? 0)}
                         {reason ? ` · ${reason}` : ""}
                         {matchingOffers.length > 0
                           ? ` · ${matchingOffers
@@ -1160,6 +1219,9 @@ export default function MadplanApp() {
               {formatCaKr(totals.buyTotal)}
             </p>
             <p className="mt-1 text-sm leading-6 text-[#6B645A]">
+              {formatBuyBreakdown(totals)}
+            </p>
+            <p className="mt-1 text-sm leading-6 text-[#6B645A]">
               heraf {formatKr(totals.offerTotal)} på tilbud ·{" "}
               {formatCaKr(totals.estimateTotal)} estimeret
             </p>
@@ -1223,7 +1285,7 @@ export default function MadplanApp() {
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#8A8175]">
             Skal købes til retter
           </p>
-          {recipeBuyRows.length === 0 ? (
+          {recipeBuyRows.length === 0 && omittedRecipeRows.length === 0 ? (
             <p className="rounded-2xl border border-[#E8E3D9] bg-white px-4 py-3 text-sm text-[#8A8175]">
               Ingen varer fra retterne at købe.
             </p>
@@ -1239,7 +1301,11 @@ export default function MadplanApp() {
                   </p>
                   <ul className="divide-y divide-[#E8E3D9]">
                     {storeRows.map((row) => (
-                      <ShoppingListItem key={row.id} row={row} />
+                      <ShoppingListItem
+                        key={row.id}
+                        row={row}
+                        onToggleOmit={toggleOmitShopping}
+                      />
                     ))}
                   </ul>
                 </div>
@@ -1248,10 +1314,25 @@ export default function MadplanApp() {
           ) : (
             <ul className="divide-y divide-[#E8E3D9] overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
               {recipeBuyRows.map((row) => (
-                <ShoppingListItem key={row.id} row={row} />
+                <ShoppingListItem
+                  key={row.id}
+                  row={row}
+                  onToggleOmit={toggleOmitShopping}
+                />
               ))}
             </ul>
           )}
+          {omittedRecipeRows.length > 0 ? (
+            <ul className="mt-3 divide-y divide-[#E8E3D9] overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
+              {omittedRecipeRows.map((row) => (
+                <ShoppingListItem
+                  key={row.id}
+                  row={row}
+                  onToggleOmit={toggleOmitShopping}
+                />
+              ))}
+            </ul>
+          ) : null}
           <WeeklyStaplesBoard
             staples={state.weeklyStaples}
             pricedRows={weeklyBuyRows}
@@ -1266,6 +1347,9 @@ export default function MadplanApp() {
             <p className="text-sm text-[#8A3E1C]">I alt for Skal købes</p>
             <p className="mt-1 text-2xl font-semibold text-[#D96B38]">
               {formatCaKr(totals.buyTotal)}
+            </p>
+            <p className="mt-1 text-sm leading-6 text-[#8A3E1C]">
+              {formatBuyBreakdown(totals)}
             </p>
             <p className="mt-1 text-sm leading-6 text-[#8A3E1C]">
               heraf {formatKr(totals.offerTotal)} på tilbud ·{" "}

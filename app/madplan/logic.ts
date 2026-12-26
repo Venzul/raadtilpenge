@@ -3,6 +3,12 @@ import { cheapestDealForItem } from "./cheapest-store";
 import { DEFAULT_FREEZERS } from "./freezer-defaults";
 import { DEFAULT_PANTRY } from "./pantry-defaults";
 import {
+  canonicalizeDishIngredient,
+  isSharedWeekStaple,
+  shoppingItemKey,
+  stripIngredientQuantity,
+} from "./ingredients";
+import {
   estimateGroceryPrice,
   formatCaKr,
   parsePackQuantity,
@@ -229,6 +235,7 @@ export function createDefaultState(): MadplanState {
     weeklyStaples: DEFAULT_WEEKLY_STAPLES.map((item) => ({ ...item })),
     extraPurchases: [],
     planDays: DEFAULT_PLAN_DAYS,
+    omittedShoppingKeys: [],
   };
   return applySuggestions(state, false);
 }
@@ -769,6 +776,14 @@ function isFullyOnHand(row: ShoppingRow): boolean {
   );
 }
 
+function isOmittedRow(row: ShoppingRow): boolean {
+  return row.omitted || row.freezerNote === "Undlades";
+}
+
+function isActiveBuyRow(row: ShoppingRow): boolean {
+  return !isFullyOnHand(row) && !isOmittedRow(row);
+}
+
 function shoppingNote(
   inFreezer: boolean,
   pantryCoverage: "full" | "partial" | "none",
@@ -782,7 +797,22 @@ function shoppingNote(
 function expandShoppingIngredientsList(
   ingredients: DishIngredient[],
 ): DishIngredient[] {
-  return ingredients.flatMap(expandShoppingIngredients);
+  return ingredients.flatMap(expandShoppingIngredients).flatMap((ingredient) => {
+    const canonical = canonicalizeDishIngredient(ingredient);
+    if (!canonical) return [];
+    const inferred = inferFreezerKeys([canonical.name, ingredient.name]);
+    return [
+      {
+        ...canonical,
+        freezerKeys:
+          canonical.freezerKeys && canonical.freezerKeys.length > 0
+            ? canonical.freezerKeys
+            : inferred.length > 0
+              ? inferred
+              : canonical.freezerKeys,
+      },
+    ];
+  });
 }
 
 function expandShoppingIngredients(ingredient: DishIngredient): DishIngredient[] {
@@ -865,6 +895,8 @@ function emptyShoppingRow(
     displayName: shoppingDisplayName(partial.name, partial.quantity),
     dishIds: [],
     dishTitles: [],
+    dayIds: [],
+    omitted: false,
     inFreezer: false,
     inPantry: false,
     freezerNote: "Skal købes",
@@ -884,6 +916,23 @@ function emptyShoppingRow(
   };
 }
 
+function ingredientBuyQuantity(ingredient: DishIngredient): number {
+  const fromAmount = parsePackQuantity(ingredient.amount);
+  const stripped = stripIngredientQuantity(ingredient.name);
+  return Math.max(fromAmount, stripped.packCount);
+}
+
+function mergeBuyQuantity(
+  existing: ShoppingRow,
+  quantity: number,
+  sharedStaple: boolean,
+): void {
+  existing.quantity = sharedStaple
+    ? Math.max(existing.quantity, quantity)
+    : existing.quantity + quantity;
+  existing.displayName = shoppingDisplayName(existing.name, existing.quantity);
+}
+
 export function buildShoppingRows(
   week: WeekPlan,
   freezers: FreezerUnit[],
@@ -893,10 +942,12 @@ export function buildShoppingRows(
   weeklyStaples: WeeklyStaple[] = [],
   planDays: unknown = DEFAULT_PLAN_DAYS,
   extraPurchases: ExtraPurchase[] = [],
+  omittedShoppingKeys: string[] = [],
 ): ShoppingRow[] {
   const remaining = remainingFreezer(freezers);
   const dishes = dishMap(recipes);
   const rows = new Map<string, ShoppingRow>();
+  const omitted = new Set(omittedShoppingKeys);
 
   for (const day of activeWeekdays(planDays)) {
     const dishId = week[day.id];
@@ -926,20 +977,24 @@ export function buildShoppingRows(
       const inPantry = pantryCoverage === "full";
       const note = shoppingNote(inFreezer, pantryCoverage);
       const onHand = inFreezer || inPantry;
-      const quantity = parsePackQuantity(ingredient.amount);
+      const quantity = ingredientBuyQuantity(ingredient);
+      const itemKey = shoppingItemKey(ingredient.name);
+      const rowId = `recipe:${itemKey}`;
+      const sharedStaple = isSharedWeekStaple(ingredient.name);
 
       const selectedOfferStores = (ingredient.storeIds ?? []).filter((id) =>
         storeIds.includes(id),
       );
-      const existing = rows.get(ingredient.name);
+      const existing = rows.get(itemKey);
       if (!existing) {
         const row = emptyShoppingRow({
-          id: `recipe:${ingredient.name}`,
+          id: rowId,
           name: ingredient.name,
           amount: ingredient.amount,
           quantity,
           dishIds: [dish.id],
           dishTitles: [dish.title],
+          dayIds: [day.id],
           inFreezer,
           inPantry,
           freezerNote: note,
@@ -949,7 +1004,7 @@ export function buildShoppingRows(
               : ingredient.staple
                 ? "Basisvare"
                 : "Valgte butikker",
-          staple: Boolean(ingredient.staple),
+          staple: Boolean(ingredient.staple) || sharedStaple,
           priceKind: onHand ? "onhand" : "estimate",
           numericPrice: onHand ? 0 : null,
           priceLabel: inFreezer
@@ -960,18 +1015,20 @@ export function buildShoppingRows(
         });
         if (!onHand) priceBuyRow(row, storeIds);
         else applyDealToRow(row, storeIds);
-        rows.set(ingredient.name, row);
+        rows.set(itemKey, row);
         continue;
       }
 
       existing.amount = existing.amount.includes(ingredient.amount)
         ? existing.amount
         : `${existing.amount} + ${ingredient.amount}`;
-      existing.quantity += quantity;
-      existing.displayName = shoppingDisplayName(existing.name, existing.quantity);
+      mergeBuyQuantity(existing, quantity, sharedStaple);
       if (!existing.dishIds.includes(dish.id)) {
         existing.dishIds.push(dish.id);
         existing.dishTitles.push(dish.title);
+      }
+      if (!existing.dayIds.includes(day.id)) {
+        existing.dayIds.push(day.id);
       }
       if (existing.inFreezer !== inFreezer) {
         existing.inFreezer = false;
@@ -1025,26 +1082,49 @@ export function buildShoppingRows(
     rows.set(row.id, row);
   }
 
+  for (const row of rows.values()) {
+    if (row.weeklyStaple || row.extraPurchase || isFullyOnHand(row)) continue;
+    if (!omitted.has(row.id) && !omitted.has(shoppingItemKey(row.name))) continue;
+    row.omitted = true;
+    row.freezerNote = "Undlades";
+    row.priceKind = "omitted";
+  }
+
   return [...rows.values()].sort((a, b) => {
     const aOnHand = isFullyOnHand(a);
     const bOnHand = isFullyOnHand(b);
     if (aOnHand !== bOnHand) return aOnHand ? 1 : -1;
+    const aOmitted = isOmittedRow(a);
+    const bOmitted = isOmittedRow(b);
+    if (aOmitted !== bOmitted) return aOmitted ? 1 : -1;
     if (a.extraPurchase !== b.extraPurchase) return a.extraPurchase ? 1 : -1;
     if (a.weeklyStaple !== b.weeklyStaple) return a.weeklyStaple ? 1 : -1;
     return a.name.localeCompare(b.name, "da");
   });
 }
 
+function sumPrices(rows: ShoppingRow[]): number {
+  return rows.reduce((sum, row) => sum + (row.numericPrice ?? 0), 0);
+}
+
 export function shoppingTotals(rows: ShoppingRow[]) {
-  const toBuy = rows.filter((row) => !isFullyOnHand(row));
+  const toBuy = rows.filter(isActiveBuyRow);
   const fromFreezer = rows.filter((row) => row.freezerNote === "Har i fryseren");
   const fromPantry = rows.filter((row) => row.freezerNote === "Har på tørlager");
+  const recipeRows = toBuy.filter(
+    (row) => !row.weeklyStaple && !row.extraPurchase,
+  );
+  const weeklyRows = toBuy.filter((row) => row.weeklyStaple);
+  const extraRows = toBuy.filter((row) => row.extraPurchase);
   const offerTotal = toBuy
     .filter((row) => row.priceKind === "offer")
     .reduce((sum, row) => sum + (row.numericPrice ?? 0), 0);
   const estimateTotal = toBuy
     .filter((row) => row.priceKind !== "offer")
     .reduce((sum, row) => sum + (row.numericPrice ?? 0), 0);
+  const recipeTotal = sumPrices(recipeRows);
+  const weeklyTotal = sumPrices(weeklyRows);
+  const extraTotal = sumPrices(extraRows);
   const buyTotal = offerTotal + estimateTotal;
   const savedFreezer = fromFreezer.reduce(
     (sum, row) => sum + (row.numericPrice || estimateGroceryPrice(row.name) || 28),
@@ -1061,14 +1141,70 @@ export function shoppingTotals(rows: ShoppingRow[]) {
     buyTotal,
     offerTotal,
     estimateTotal,
+    recipeTotal,
+    weeklyTotal,
+    extraTotal,
     saved: savedFreezer + savedPantry,
     savedFreezer,
     savedPantry,
   };
 }
 
+export function formatBuyBreakdown(
+  totals: ReturnType<typeof shoppingTotals>,
+): string {
+  const parts = [
+    `Retter: ${formatCaKr(totals.recipeTotal)}`,
+    `Faste ugevarer: ${formatCaKr(totals.weeklyTotal)}`,
+  ];
+  if (totals.extraTotal > 0) {
+    parts.push(`Ekstra tilkøb: ${formatCaKr(totals.extraTotal)}`);
+  }
+  return parts.join(" · ");
+}
+
+function splitAmount(total: number, parts: number): number[] {
+  if (parts <= 0) return [];
+  const base = Math.floor(total / parts);
+  let remainder = total - base * parts;
+  return Array.from({ length: parts }, () => {
+    const extra = remainder > 0 ? 1 : 0;
+    remainder -= extra;
+    return base + extra;
+  });
+}
+
+export function dayBuyCosts(
+  week: WeekPlan,
+  rows: ShoppingRow[],
+  planDays: unknown = DEFAULT_PLAN_DAYS,
+): Partial<Record<WeekdayId, number>> {
+  const costs: Partial<Record<WeekdayId, number>> = {};
+  for (const day of activeWeekdays(planDays)) {
+    if (week[day.id]) costs[day.id] = 0;
+  }
+  for (const row of rows) {
+    if (!isActiveBuyRow(row) || row.weeklyStaple || row.extraPurchase) continue;
+    const days = row.dayIds.filter((dayId) => week[dayId]);
+    if (days.length === 0) continue;
+    const shares = splitAmount(row.numericPrice ?? 0, days.length);
+    days.forEach((dayId, index) => {
+      costs[dayId] = (costs[dayId] ?? 0) + (shares[index] ?? 0);
+    });
+  }
+  return costs;
+}
+
 export function isShoppingRowOnHand(row: ShoppingRow): boolean {
   return isFullyOnHand(row);
+}
+
+export function isShoppingRowOmitted(row: ShoppingRow): boolean {
+  return isOmittedRow(row);
+}
+
+export function isShoppingRowActiveBuy(row: ShoppingRow): boolean {
+  return isActiveBuyRow(row);
 }
 
 function average(values: number[]): number {
@@ -1208,7 +1344,7 @@ export function shoppingListPlainText(
   rows: ShoppingRow[],
   totals: ReturnType<typeof shoppingTotals>,
 ): string {
-  const toBuy = rows.filter((row) => !isFullyOnHand(row));
+  const toBuy = rows.filter(isActiveBuyRow);
   const recipeBuy = toBuy.filter(
     (row) => !row.weeklyStaple && !row.extraPurchase,
   );
@@ -1217,6 +1353,7 @@ export function shoppingListPlainText(
   const lines = [...recipeBuy, ...weeklyBuy, ...extraBuy]
     .map(shoppingListLine)
     .filter((line) => line.length > 0);
+  lines.push(formatBuyBreakdown(totals));
   lines.push(`I alt: ${formatCaKr(totals.buyTotal)}`);
   return lines.join("\n");
 }

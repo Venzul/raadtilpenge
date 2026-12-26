@@ -205,6 +205,7 @@ export type MadplanState = {
   weeklyStaples: WeeklyStaple[];
   extraPurchases: ExtraPurchase[];
   planDays: number;
+  omittedShoppingKeys: string[];
   updatedAt?: string;
 };
 
@@ -213,7 +214,7 @@ export type BusyDayNote = {
   note: string;
 };
 
-export type ShoppingPriceKind = "offer" | "estimate" | "onhand";
+export type ShoppingPriceKind = "offer" | "estimate" | "onhand" | "omitted";
 
 export type ShoppingRow = {
   id: string;
@@ -223,6 +224,8 @@ export type ShoppingRow = {
   quantity: number;
   dishIds: string[];
   dishTitles: string[];
+  dayIds: WeekdayId[];
+  omitted: boolean;
   inFreezer: boolean;
   inPantry: boolean;
   freezerNote: string | null;
