@@ -27,6 +27,16 @@ export type HealthPillars = {
   wholegrain: number;
 };
 
+export type NutritionEstimate = {
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  estimated: boolean;
+  sourceNote: string;
+};
+
 export type DishIngredient = {
   name: string;
   amount: string;
@@ -45,6 +55,7 @@ export type Dish = {
   offerStoreIds: StoreId[];
   estimatedCost: number;
   health: HealthPillars;
+  nutrition?: NutritionEstimate;
   ingredients: DishIngredient[];
   tags?: string[];
   source?: "builtin" | "catalog";

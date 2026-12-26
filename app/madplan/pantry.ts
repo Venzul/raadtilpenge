@@ -49,9 +49,15 @@ export function pantryItemMatchesText(item: PantryItem, text: string): boolean {
 
 export function splitIngredientParts(name: string): string[] {
   return name
-    .split(/,| og /i)
+    .split(/,| og | eller /i)
     .map((part) => part.trim())
     .filter(Boolean);
+}
+
+export function titleCaseIngredient(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return trimmed;
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
 export type PantryCoverage = "full" | "partial" | "none";

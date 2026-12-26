@@ -19,7 +19,6 @@ const MATCH_GROUPS: string[][] = [
     "kyllingebrystfilet",
     "kyllingebryst",
     "dansk kyllingebrystfilet",
-    "kylling",
     "rose kyllingebrystfilet",
   ],
   ["burgerboller"],
@@ -53,13 +52,19 @@ export function parseOfferPrice(price: string): number | null {
 }
 
 function isCombinedIngredient(name: string): boolean {
-  return /,| og /i.test(name);
+  return /,| og | eller /i.test(name);
+}
+
+function tokens(value: string): string[] {
+  return normalize(value)
+    .split(" ")
+    .filter((token) => token.length >= 3 && !/^\d/.test(token));
 }
 
 function groupFor(name: string): string[] | null {
-  const hay = normalize(name);
+  const hay = ` ${normalize(name)} `;
   for (const group of MATCH_GROUPS) {
-    if (group.some((alias) => hay.includes(normalize(alias)))) return group;
+    if (group.some((alias) => hay.includes(` ${normalize(alias)} `))) return group;
   }
   return null;
 }
@@ -69,23 +74,21 @@ function offerMatchesShoppingItem(offer: VerifiedOffer, shoppingName: string): b
   const shopping = normalize(shoppingName);
   const offerName = normalize(offer.item);
   if (!shopping || !offerName) return false;
-  if (offerName.includes(shopping) || shopping.includes(offerName)) return true;
+  if (shopping === offerName) return true;
 
   const shoppingGroup = groupFor(shoppingName);
   const offerGroup = groupFor(offer.item);
   if (shoppingGroup && offerGroup && shoppingGroup === offerGroup) {
-    if (
-      shoppingGroup.includes("kartofler") &&
-      (shopping.includes("babykartoffel") || offerName.includes("babykartoffel"))
-    ) {
-      return shopping.includes("babykartoffel") && offerName.includes("babykartoffel");
-    }
+    const shoppingBaby = shopping.includes("babykartoffel");
+    const offerBaby = offerName.includes("babykartoffel");
+    if (shoppingBaby || offerBaby) return shoppingBaby && offerBaby;
     return true;
   }
 
-  const shoppingTokens = shopping.split(" ").filter((token) => token.length >= 4);
+  const shoppingTokens = tokens(shoppingName);
+  const offerTokens = new Set(tokens(offer.item));
   if (shoppingTokens.length === 0) return false;
-  return shoppingTokens.every((token) => offerName.includes(token));
+  return shoppingTokens.every((token) => offerTokens.has(token));
 }
 
 function cheapestAmong(offers: VerifiedOffer[]): {

@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { busyNoteForDay } from "./calendar";
 import FreezerBoard from "./FreezerBoard";
+import HealthInfo, { NutritionGrid } from "./HealthInfo";
 import PantryBoard from "./PantryBoard";
 import MadplanNav from "./MadplanNav";
 import SyncStatusBadge from "./SyncStatusBadge";
@@ -12,12 +13,15 @@ import {
   applySuggestions,
   buildShoppingRows,
   dishFreezerMatch,
+  dishHealthExplanation,
   dishHealthScore,
   eatPlannedDish,
   formatKr,
   freezerKeyLabel,
   freezerUsageLabel,
   healthForDishes,
+  healthGrade,
+  weekHealthExplanation,
   isQuickDish,
   parseRetterParam,
   isShoppingRowOnHand,
@@ -29,6 +33,7 @@ import {
   weekFromDishIds,
 } from "./logic";
 import { storeGroupLabel } from "./cheapest-store";
+import { averageNutrition, nutritionForDish } from "./nutrition";
 import { dishMap, suggestionReason } from "./recipes";
 import { OFFERS_VALID, PLAN_PERIOD, PLAN_SERVINGS, VERIFIED_OFFERS } from "./offers";
 import { downloadJson, parseState, saveMadplan } from "./storage";
@@ -131,6 +136,7 @@ export default function MadplanApp() {
   const [copied, setCopied] = useState<"list" | "link" | "keep" | null>(null);
   const [storesOpen, setStoresOpen] = useState(false);
   const [listView, setListView] = useState<"all" | "store">("all");
+  const [weekHealthOpen, setWeekHealthOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const dishes = selectedDishes(state.week, state.recipes);
@@ -147,6 +153,11 @@ export default function MadplanApp() {
   );
   const totals = useMemo(() => shoppingTotals(rows), [rows]);
   const health = useMemo(() => healthForDishes(dishes), [dishes]);
+  const weekHealth = useMemo(
+    () => weekHealthExplanation(dishes, health),
+    [dishes, health],
+  );
+  const weekNutrition = useMemo(() => averageNutrition(dishes), [dishes]);
   const visibleOffers = VERIFIED_OFFERS.filter((offer) =>
     offer.storeIds.some((id) => state.storeIds.includes(id)),
   );
@@ -327,12 +338,49 @@ export default function MadplanApp() {
             <p className="text-xs text-zinc-500">ca. indkøb</p>
           </div>
           <div>
-            <p className="text-lg font-semibold text-zinc-900">
-              {health.score}/10 · {health.grade}
-            </p>
+            <div className="flex items-center justify-center gap-1">
+              <p className="text-lg font-semibold text-zinc-900">
+                {health.score}/10 · {health.grade}
+              </p>
+              <button
+                type="button"
+                aria-expanded={weekHealthOpen}
+                aria-controls="week-health-info"
+                onClick={() => setWeekHealthOpen((current) => !current)}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-sm font-semibold text-emerald-800"
+                aria-label={
+                  weekHealthOpen
+                    ? "Skjul forklaring: Ugens sundhed"
+                    : "Vis forklaring: Ugens sundhed"
+                }
+              >
+                ⓘ
+              </button>
+            </div>
             <p className="text-xs text-zinc-500">sundhed</p>
           </div>
         </div>
+        {weekHealthOpen ? (
+          <div
+            id="week-health-info"
+            className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-left text-sm text-emerald-950"
+          >
+            <p className="font-medium">Sådan er ugens karakter sat</p>
+            <p className="mt-1">{weekHealth.reason}</p>
+            <p className="mt-1">{weekHealth.tip}</p>
+            {weekNutrition ? (
+              <NutritionGrid
+                label="Gns. pr. aftensmåltid"
+                kcal={weekNutrition.kcal}
+                protein={weekNutrition.protein}
+                carbs={weekNutrition.carbs}
+                fat={weekNutrition.fat}
+                fiber={weekNutrition.fiber}
+                note={weekNutrition.sourceNote}
+              />
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       <section className="mb-3 rounded-xl border border-zinc-200 bg-white px-4 py-3">
@@ -562,10 +610,43 @@ export default function MadplanApp() {
                             .join(", ")
                         : "ingen match i de valgte butikker"}
                     </p>
-                    <p>
-                      Ca. {formatKr(dish.estimatedCost)} · sundhed{" "}
-                      {dishHealthScore(dish)}/10
-                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                      <p>
+                        Ca. {formatKr(dish.estimatedCost)} · sundhed{" "}
+                        {dishHealthScore(dish)}/10 ·{" "}
+                      {healthGrade(dishHealthScore(dish))}
+                      </p>
+                      <HealthInfo title={`Sundhed for ${dish.title}`}>
+                        {(() => {
+                          const explanation = dishHealthExplanation(dish);
+                          const nutrition = nutritionForDish(dish);
+                          return (
+                            <>
+                              <p className="font-medium">
+                                {explanation.score}/10 · {explanation.grade}
+                              </p>
+                              <ul className="mt-1 grid grid-cols-2 gap-1 text-xs">
+                                {explanation.pillars.map((pillar) => (
+                                  <li key={pillar.label}>
+                                    {pillar.label}: {pillar.value}/10 ({pillar.level})
+                                  </li>
+                                ))}
+                              </ul>
+                              <p className="mt-2">{explanation.reason}</p>
+                              <NutritionGrid
+                                label="Ca. pr. portion"
+                                kcal={nutrition.kcal}
+                                protein={nutrition.protein}
+                                carbs={nutrition.carbs}
+                                fat={nutrition.fat}
+                                fiber={nutrition.fiber}
+                                note={nutrition.sourceNote}
+                              />
+                            </>
+                          );
+                        })()}
+                      </HealthInfo>
+                    </div>
                     <button
                       type="button"
                       onClick={() => markEaten(day.id)}
@@ -623,7 +704,25 @@ export default function MadplanApp() {
             </p>
           </div>
           <div className="rounded-xl border border-zinc-200 bg-white p-4">
-            <p className="text-sm text-zinc-500">Sundhed</p>
+            <div className="flex items-center gap-1">
+              <p className="text-sm text-zinc-500">Sundhed</p>
+              <HealthInfo title="Ugens sundhed">
+                <p className="font-medium">Sådan er ugens karakter sat</p>
+                <p className="mt-1">{weekHealth.reason}</p>
+                <p className="mt-1">{weekHealth.tip}</p>
+                {weekNutrition ? (
+                  <NutritionGrid
+                    label="Gns. pr. aftensmåltid"
+                    kcal={weekNutrition.kcal}
+                    protein={weekNutrition.protein}
+                    carbs={weekNutrition.carbs}
+                    fat={weekNutrition.fat}
+                    fiber={weekNutrition.fiber}
+                    note={weekNutrition.sourceNote}
+                  />
+                ) : null}
+              </HealthInfo>
+            </div>
             <p className="mt-1 text-xl font-semibold text-zinc-900">
               {health.score}/10 · {health.grade}
             </p>

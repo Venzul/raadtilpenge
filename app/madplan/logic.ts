@@ -5,11 +5,20 @@ import { DEFAULT_PANTRY } from "./pantry-defaults";
 import {
   dishPantryMatchCount,
   ingredientPantryCoverage,
+  splitIngredientParts,
+  titleCaseIngredient,
 } from "./pantry";
-import { dishMap, inferDishTags, plannerDishes, tasteScore } from "./recipes";
+import {
+  dishMap,
+  inferDishTags,
+  inferFreezerKeys,
+  plannerDishes,
+  tasteScore,
+} from "./recipes";
 import { DEFAULT_STORE_IDS, labelsForStores } from "./stores";
 import type {
   Dish,
+  DishIngredient,
   FamilyRecipe,
   FreezerItem,
   FreezerUnit,
@@ -449,6 +458,35 @@ function shoppingNote(
   return "Skal købes";
 }
 
+function expandShoppingIngredientsList(
+  ingredients: DishIngredient[],
+): DishIngredient[] {
+  return ingredients.flatMap(expandShoppingIngredients);
+}
+
+function expandShoppingIngredients(ingredient: DishIngredient): DishIngredient[] {
+  if ((ingredient.storeIds && ingredient.storeIds.length > 0) || ingredient.offerPrice) {
+    return [ingredient];
+  }
+  const parts = splitIngredientParts(ingredient.name);
+  if (parts.length <= 1) return [ingredient];
+  return parts.map((part, index) => {
+    const inferred = inferFreezerKeys([part]);
+    const originalKeys = ingredient.freezerKeys ?? [];
+    const freezerKeys =
+      originalKeys.length > 0
+        ? originalKeys.filter((key) => inferred.includes(key))
+        : inferred;
+    return {
+      ...ingredient,
+      name: titleCaseIngredient(part),
+      freezerKeys: freezerKeys.length > 0 ? freezerKeys : undefined,
+      numericPrice: index === 0 ? ingredient.numericPrice : undefined,
+      staple: true,
+    };
+  });
+}
+
 export function buildShoppingRows(
   week: WeekPlan,
   freezers: FreezerUnit[],
@@ -466,7 +504,7 @@ export function buildShoppingRows(
     const dish = dishes.get(dishId);
     if (!dish) continue;
 
-    for (const ingredient of dish.ingredients) {
+    for (const ingredient of expandShoppingIngredientsList(dish.ingredients)) {
       const keys = ingredient.freezerKeys ?? [];
       const available = keys.reduce(
         (sum, key) => sum + (remaining.get(key) ?? 0),
@@ -613,8 +651,7 @@ export function healthForDishes(dishes: Dish[]): HealthReport {
       Math.round((vegetables + fish + leanProtein + wholegrain) / 4),
     ),
   );
-  const grade =
-    score >= 9 ? "A" : score >= 7 ? "B" : score >= 5 ? "C" : score >= 3 ? "D" : "E";
+  const grade = healthGrade(score);
   const summary =
     score >= 8
       ? "Ugen ser sund og varieret ud, med plads til både fisk og grønt."
@@ -632,6 +669,10 @@ export function healthForDishes(dishes: Dish[]): HealthReport {
   };
 }
 
+export function healthGrade(score: number): string {
+  return score >= 9 ? "A" : score >= 7 ? "B" : score >= 5 ? "C" : score >= 3 ? "D" : "E";
+}
+
 export function dishHealthScore(dish: Dish): number {
   return Math.round(
     (dish.health.vegetables +
@@ -640,6 +681,80 @@ export function dishHealthScore(dish: Dish): number {
       dish.health.wholegrain) /
       4,
   );
+}
+
+function pillarLabel(value: number): string {
+  if (value >= 8) return "højt";
+  if (value >= 6) return "middel";
+  if (value >= 4) return "lavt";
+  return "meget lavt";
+}
+
+export function dishHealthExplanation(dish: Dish): {
+  score: number;
+  grade: string;
+  pillars: Array<{ label: string; value: number; level: string }>;
+  reason: string;
+} {
+  const score = dishHealthScore(dish);
+  const grade = healthGrade(score);
+  const { vegetables, fish, leanProtein, wholegrain } = dish.health;
+  const pillars = [
+    { label: "Grøntsager", value: vegetables, level: pillarLabel(vegetables) },
+    { label: "Fisk", value: fish, level: pillarLabel(fish) },
+    { label: "Magert protein", value: leanProtein, level: pillarLabel(leanProtein) },
+    { label: "Fuldkorn", value: wholegrain, level: pillarLabel(wholegrain) },
+  ];
+
+  let reason: string;
+  if (fish >= 8 && vegetables >= 6) {
+    reason = `${dish.title} får ${grade}, fordi fisk og grønt trækker gennemsnittet op, selv om fuldkorn kan være lavere.`;
+  } else if (vegetables >= 8 && leanProtein >= 7) {
+    reason = `${dish.title} får ${grade}, fordi retten har meget grønt og et solidt proteinindhold.`;
+  } else if (fish <= 2 && vegetables <= 5) {
+    reason = `${dish.title} får ${grade}, fordi der er lidt fisk og kun begrænset grønt, så de fire dele ikke løfter hinanden.`;
+  } else if (fish <= 2) {
+    reason = `${dish.title} får ${grade}: protein og grønt er okay, men uden fisk bliver gennemsnittet kun middel.`;
+  } else {
+    reason = `${dish.title} får ${grade} ud fra gennemsnittet af grøntsager, fisk, magert protein og fuldkorn.`;
+  }
+
+  return { score, grade, pillars, reason };
+}
+
+export function weekHealthExplanation(
+  dishes: Dish[],
+  health: HealthReport,
+): {
+  fishDays: number;
+  vegetableDays: number;
+  uniqueDishes: number;
+  tip: string;
+  reason: string;
+} {
+  const fishDays = dishes.filter((dish) => dish.health.fish >= 7).length;
+  const vegetableDays = dishes.filter((dish) => dish.health.vegetables >= 7).length;
+  const uniqueDishes = new Set(dishes.map((dish) => dish.id)).size;
+  const weakest =
+    health.fish <= health.vegetables && health.fish <= health.wholegrain
+      ? "fisk"
+      : health.vegetables <= health.wholegrain
+        ? "grønt"
+        : "fuldkorn";
+  const tip =
+    health.score >= 8
+      ? "Ugen ligger allerede højt. Hold variationen med både fisk og grønt."
+      : weakest === "fisk"
+        ? "1 ekstra fiskeret eller mere grønt løfter karakteren."
+        : weakest === "grønt"
+          ? "Mere grønt i de valgte retter, eller en ekstra grøntsagsrig dag, løfter karakteren."
+          : "En ret med mere fuldkorn, fx rugbrød eller fuldkornspasta, kan løfte karakteren.";
+  const reason =
+    dishes.length === 0
+      ? "Der er ingen retter valgt endnu, så ugens karakter kan ikke beregnes meningsfuldt."
+      : `Ugens ${health.score}/10 (${health.grade}) er gennemsnittet af de fire dele på tværs af ${dishes.length} valgte retter: grøntsager ${health.vegetables}, fisk ${health.fish}, magert protein ${health.leanProtein} og fuldkorn ${health.wholegrain}. Der er ${fishDays} fiskedag${fishDays === 1 ? "" : "e"}, ${vegetableDays} dag${vegetableDays === 1 ? "" : "e"} med højt grønt og ${uniqueDishes} forskellige retter.`;
+
+  return { fishDays, vegetableDays, uniqueDishes, tip, reason };
 }
 
 export function shoppingListPlainText(
