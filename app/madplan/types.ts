@@ -107,6 +107,8 @@ export type VerifiedOffer = {
   storeIds: StoreId[];
   item: string;
   price: string;
+  /** Flyer-stated regular/normal price in kroner, when the avis lists a før-pris. */
+  normalPrice?: number;
 };
 
 export type FreezerItem = {

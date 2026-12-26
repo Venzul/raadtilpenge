@@ -120,7 +120,7 @@
   ],
   "verifiedOffers": [
     { "store": "Nemlig.com", "item": "Hakket oksekød 4–7% (1 kg)", "price": "105 kr" },
-    { "store": "Nemlig.com", "item": "Gammeldags oksesteg (1,0–1,2 kg)", "price": "105 kr" },
+    { "store": "Nemlig.com", "item": "Gammeldags oksesteg (1,0–1,2 kg)", "price": "105 kr", "normalPrice": 159.95 },
     { "store": "Nemlig.com", "item": "Kyllingebrystfilet, Rose (1,5 kg)", "price": "105 kr" },
     { "store": "Nemlig.com", "item": "Torskefilet eller torskeloins (400 g)", "price": "105 kr" },
     { "store": "Nemlig.com", "item": "Ribeye steak øko (2 stk. / 350 g)", "price": "105 kr" },
