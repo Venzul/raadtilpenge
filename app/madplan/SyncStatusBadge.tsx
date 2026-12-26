@@ -10,9 +10,19 @@ export default function SyncStatusBadge() {
       : status === "syncing"
         ? "Synkroniserer…"
         : "Gemt lokalt";
+  const dotClass =
+    status === "synced"
+      ? "bg-[#1E7A56]"
+      : status === "syncing"
+        ? "bg-[#D96B38] animate-pulse"
+        : "bg-[#C4B8A4]";
 
   return (
-    <p className="mb-3 text-right text-xs text-zinc-500" aria-live="polite">
+    <p
+      className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-xs font-medium text-[#6B645A]"
+      aria-live="polite"
+    >
+      <span className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
       {label}
     </p>
   );

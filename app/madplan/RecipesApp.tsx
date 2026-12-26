@@ -5,6 +5,7 @@ import RecipeCatalog from "./RecipeCatalog";
 import SyncStatusBadge from "./SyncStatusBadge";
 import { applySuggestions } from "./logic";
 import { saveMadplan } from "./storage";
+import { mp } from "./theme";
 import type { FamilyRecipe } from "./types";
 import { useMadplanState } from "./useMadplanState";
 
@@ -17,19 +18,21 @@ export default function RecipesApp() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-5 pb-20 sm:px-6 sm:py-8">
-      <MadplanNav recipeCount={state.recipes.length} />
-      <SyncStatusBadge />
-      <header className="mb-5">
-        <p className="text-sm font-medium text-emerald-800">Familiens madplan</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900">
-          Opskriftskartotek
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-zinc-600">
-          Gem familiens egne retter. Favoritter, tags og frostvarer i
-          opskrifterne bruges, når madplanen foreslår aftensmad.
-        </p>
+    <main className={`${mp.page} max-w-3xl`}>
+      <header className="mb-4 flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1E7A56]">
+            Familiens køkken
+          </p>
+          <h1 className={`mt-1 ${mp.title}`}>Opskrifter</h1>
+          <p className="mt-1 max-w-xl text-sm leading-6 text-[#6B645A]">
+            Gem familiens egne retter. Favoritter, tags og frostvarer bruges,
+            når madplanen foreslår aftensmad.
+          </p>
+        </div>
+        <SyncStatusBadge />
       </header>
+      <MadplanNav recipeCount={state.recipes.length} />
       <RecipeCatalog recipes={state.recipes} onChange={updateRecipes} />
     </main>
   );

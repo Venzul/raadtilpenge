@@ -42,6 +42,7 @@ import { dishMap, suggestionReason } from "./recipes";
 import { OFFERS_VALID, PLAN_PERIOD, PLAN_SERVINGS, VERIFIED_OFFERS } from "./offers";
 import { downloadJson, parseState, saveMadplan } from "./storage";
 import { DEFAULT_STORE_IDS, STORES } from "./stores";
+import { mp } from "./theme";
 import type { MadplanState, StoreId, WeekdayId } from "./types";
 import { useMadplanState } from "./useMadplanState";
 
@@ -61,6 +62,10 @@ function groupedBuyRows(rows: ReturnType<typeof buildShoppingRows>) {
   return [...groups.entries()];
 }
 
+function weekdayBadge(label: string) {
+  return label.slice(0, 3).toUpperCase();
+}
+
 function ShoppingListItem({
   row,
 }: {
@@ -68,34 +73,34 @@ function ShoppingListItem({
 }) {
   const onHand = isShoppingRowOnHand(row);
   return (
-    <li className="px-3 py-3 sm:px-4">
+    <li className="px-4 py-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-medium text-zinc-900">{row.name}</p>
+        <p className="font-medium text-[#2A2722]">{row.name}</p>
         <span
-          className={`rounded-full px-2 py-1 text-xs font-semibold ${
+          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
             row.freezerNote === "Har i fryseren"
-              ? "bg-sky-100 text-sky-900"
+              ? "bg-[#EBF6FA] text-[#1E6B87]"
               : row.freezerNote === "Har på tørlager"
-                ? "bg-amber-100 text-amber-950"
+                ? "bg-[#FDF5E6] text-[#9A5B13]"
                 : row.freezerNote === "Delvist i fryseren" ||
                     row.freezerNote === "Delvist på tørlager"
-                  ? "bg-violet-100 text-violet-900"
-                  : "bg-amber-100 text-amber-900"
+                  ? "bg-[#F3EEF8] text-[#5B3D86]"
+                  : "bg-[#FFF1EA] text-[#D96B38]"
           }`}
         >
           {row.freezerNote}
         </span>
       </div>
-      <p className="mt-1 text-sm text-zinc-600">{row.amount}</p>
+      <p className="mt-1 text-sm text-[#6B645A]">{row.amount}</p>
       {!onHand && row.cheapestStoreLabel ? (
-        <p className="mt-1 text-sm font-medium text-emerald-800">
+        <p className="mt-2 inline-flex rounded-full bg-[#FFF1EA] px-2.5 py-1 text-xs font-semibold text-[#D96B38]">
           {row.cheapestStoreLabel}
         </p>
       ) : null}
       {!onHand && row.otherStoreNote ? (
-        <p className="mt-0.5 text-xs text-zinc-500">{row.otherStoreNote}</p>
+        <p className="mt-1 text-xs text-[#8A8175]">{row.otherStoreNote}</p>
       ) : null}
-      <p className="mt-1 text-xs text-zinc-500">
+      <p className="mt-1 text-xs text-[#8A8175]">
         {[
           row.dishTitles.join(" · "),
           row.storeLabel,
@@ -144,6 +149,8 @@ export default function MadplanApp() {
   const [undoState, setUndoState] = useState<MadplanState | null>(null);
   const [copied, setCopied] = useState<"list" | "link" | "keep" | null>(null);
   const [storesOpen, setStoresOpen] = useState(false);
+  const [busyOpen, setBusyOpen] = useState(false);
+  const [onHandOpen, setOnHandOpen] = useState(false);
   const [listView, setListView] = useState<"all" | "store">("all");
   const [weekHealthOpen, setWeekHealthOpen] = useState(false);
   const [recipeDay, setRecipeDay] = useState<WeekdayId | null>(null);
@@ -198,6 +205,8 @@ export default function MadplanApp() {
   const recipeDish = recipeDishId ? dishesById.get(recipeDishId) ?? null : null;
   const recipeDayLabel =
     WEEKDAYS.find((day) => day.id === recipeDay)?.label ?? "";
+  const buyRows = rows.filter((row) => !isShoppingRowOnHand(row));
+  const onHandRows = rows.filter(isShoppingRowOnHand);
 
   function persist(next: MadplanState, syncUrl = true) {
     saveMadplan(next);
@@ -361,42 +370,40 @@ export default function MadplanApp() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-20 sm:px-6 sm:py-8">
-      <MadplanNav recipeCount={state.recipes.length} />
-      <SyncStatusBadge />
-
-      <header className="mb-3">
-        <p className="text-sm font-medium text-emerald-800">Familiens madplan</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900">
-          Ugens aftensmad
-        </h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          {PLAN_PERIOD} · {PLAN_SERVINGS}. Tilbud tjekket for {OFFERS_VALID}.
-        </p>
+    <main className={mp.page}>
+      <header className="mb-4 flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1E7A56]">
+            Familiens køkken
+          </p>
+          <h1 className={`mt-1 ${mp.title}`}>Ugens madplan</h1>
+          <p className="mt-1 text-sm text-[#6B645A]">
+            {PLAN_PERIOD} · {PLAN_SERVINGS}
+          </p>
+        </div>
+        <SyncStatusBadge />
       </header>
+
+      <MadplanNav recipeCount={state.recipes.length} />
 
       <section
         aria-live="polite"
-        className="sticky top-0 z-20 -mx-4 mb-4 border-y border-zinc-200 bg-zinc-50/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border"
+        className="sticky top-0 z-20 -mx-4 mb-4 border-y border-[#E8E3D9] bg-[#FAF8F3] px-4 py-2 sm:mx-0 sm:rounded-2xl sm:border"
       >
-        <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-          <div>
-            <p className="text-lg font-semibold text-zinc-900">{dishes.length}</p>
-            <p className="text-xs text-zinc-500">dage med mad</p>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-2xl bg-white px-2 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
+            <p className="text-lg font-semibold text-[#2A2722]">{dishes.length}</p>
+            <p className="text-[11px] font-medium text-[#6B645A]">Valgte dage</p>
           </div>
-          <div>
-            <p className="text-lg font-semibold text-zinc-900">{totals.buyCount}</p>
-            <p className="text-xs text-zinc-500">varer at købe</p>
-          </div>
-          <div>
-            <p className="text-lg font-semibold text-zinc-900">
+          <div className="rounded-2xl bg-white px-2 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
+            <p className="text-lg font-semibold text-[#D96B38]">
               {formatKr(totals.buyTotal)}
             </p>
-            <p className="text-xs text-zinc-500">ca. indkøb</p>
+            <p className="text-[11px] font-medium text-[#6B645A]">Est. indkøb</p>
           </div>
-          <div>
-            <div className="flex items-center justify-center gap-1">
-              <p className="text-lg font-semibold text-zinc-900">
+          <div className="rounded-2xl bg-[#ECF7F1] px-1 py-2">
+            <div className="flex items-center justify-center">
+              <p className="whitespace-nowrap text-base font-semibold text-[#1E7A56] sm:text-lg">
                 {health.score}/10 · {health.grade}
               </p>
               <button
@@ -404,7 +411,7 @@ export default function MadplanApp() {
                 aria-expanded={weekHealthOpen}
                 aria-controls="week-health-info"
                 onClick={() => setWeekHealthOpen((current) => !current)}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-sm font-semibold text-emerald-800"
+                className="inline-flex min-h-11 min-w-9 items-center justify-center rounded-full text-sm font-semibold text-[#1E7A56]"
                 aria-label={
                   weekHealthOpen
                     ? "Skjul forklaring: Ugens sundhed"
@@ -414,13 +421,13 @@ export default function MadplanApp() {
                 ⓘ
               </button>
             </div>
-            <p className="text-xs text-zinc-500">sundhed</p>
+            <p className="text-[11px] font-medium text-[#1E7A56]">Ugens sundhed</p>
           </div>
         </div>
         {weekHealthOpen ? (
           <div
             id="week-health-info"
-            className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-left text-sm text-emerald-950"
+            className="mt-3 rounded-2xl border border-[#CDE8D8] bg-[#ECF7F1] px-3 py-2 text-left text-sm text-[#163d2c]"
           >
             <p className="font-medium">Sådan er ugens karakter sat</p>
             <p className="mt-1">{weekHealth.reason}</p>
@@ -440,61 +447,119 @@ export default function MadplanApp() {
         ) : null}
       </section>
 
-      <section className="mb-3 rounded-xl border border-zinc-200 bg-white px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-medium text-zinc-900">Travle dage</p>
-          <p className="text-xs text-zinc-500">Hurtig ret på travle dage</p>
-        </div>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {WEEKDAYS.map((day) => {
-            const active = state.busyDays.includes(day.id);
-            const note = busyNoteForDay(day.id);
-            return (
-              <button
-                key={day.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => toggleBusyDay(day.id)}
-                className={`min-h-11 rounded-full px-3 py-2 text-sm font-medium ${
-                  active
-                    ? "bg-amber-600 text-white"
-                    : "border border-zinc-300 bg-white text-zinc-800"
-                }`}
-                title={note ?? undefined}
-              >
-                {day.label.slice(0, 3)}
-              </button>
-            );
-          })}
-        </div>
-        {state.busyDays.length > 0 ? (
-          <p className="mt-2 hidden text-xs text-zinc-500 sm:block">
-            {state.busyDays
-              .map((dayId) => {
-                const label = WEEKDAYS.find((day) => day.id === dayId)?.label;
-                const note = busyNoteForDay(dayId);
-                return note ? `${label}: ${note}` : label;
-              })
-              .join(" · ")}
-          </p>
-        ) : null}
-      </section>
+      <div className="mb-5 grid gap-2">
+        <section className={`${mp.card} px-3 py-2`}>
+          <button
+            type="button"
+            aria-expanded={storesOpen}
+            onClick={() => setStoresOpen((current) => !current)}
+            className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
+          >
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-[#2A2722]">Butikker</span>
+              <span className="block truncate text-xs text-[#6B645A]">
+                {selectedStoreLabels.length > 0
+                  ? selectedStoreLabels.join(", ")
+                  : "Ingen valgt"}
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full bg-[#ECF7F1] px-3 py-1 text-xs font-semibold text-[#1E7A56]">
+              {storesOpen ? "Luk" : "Ændr"}
+            </span>
+          </button>
+          {storesOpen ? (
+            <div className="mt-2 flex flex-wrap gap-2 pb-2">
+              {STORES.map((store) => {
+                const active = state.storeIds.includes(store.id);
+                return (
+                  <button
+                    key={store.id}
+                    type="button"
+                    onClick={() => toggleStore(store.id)}
+                    className={`${mp.pill} ${
+                      active ? mp.pillActive : mp.pillIdle
+                    }`}
+                  >
+                    {store.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </section>
 
-      <section className="mt-5 scroll-mt-36">
+        <section className={`${mp.card} px-3 py-2`}>
+          <button
+            type="button"
+            aria-expanded={busyOpen}
+            onClick={() => setBusyOpen((current) => !current)}
+            className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
+          >
+            <span>
+              <span className="block text-sm font-semibold text-[#2A2722]">Travle dage</span>
+              <span className="block text-xs text-[#6B645A]">
+                {state.busyDays.length > 0
+                  ? state.busyDays
+                      .map((dayId) => WEEKDAYS.find((day) => day.id === dayId)?.label)
+                      .join(", ")
+                  : "Hurtig ret på travle dage"}
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full bg-[#FFF1EA] px-3 py-1 text-xs font-semibold text-[#D96B38]">
+              {busyOpen ? "Luk" : "Vælg"}
+            </span>
+          </button>
+          {busyOpen ? (
+            <div className="pb-2">
+              <div className="mt-2 flex flex-wrap gap-2">
+                {WEEKDAYS.map((day) => {
+                  const active = state.busyDays.includes(day.id);
+                  const note = busyNoteForDay(day.id);
+                  return (
+                    <button
+                      key={day.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleBusyDay(day.id)}
+                      className={`${mp.pill} ${
+                        active
+                          ? "bg-[#D96B38] text-white"
+                          : mp.pillIdle
+                      }`}
+                      title={note ?? undefined}
+                    >
+                      {day.label.slice(0, 3)}
+                    </button>
+                  );
+                })}
+              </div>
+              {state.busyDays.length > 0 ? (
+                <p className="mt-2 text-xs text-[#6B645A]">
+                  {state.busyDays
+                    .map((dayId) => {
+                      const label = WEEKDAYS.find((day) => day.id === dayId)?.label;
+                      const note = busyNoteForDay(dayId);
+                      return note ? `${label}: ${note}` : label;
+                    })
+                    .join(" · ")}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      </div>
+
+      <section className="scroll-mt-36">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-zinc-900">Madplan</h2>
-            <p className="mt-1 text-sm text-zinc-600">
+            <h2 className={mp.heading}>Ugens madplan</h2>
+            <p className="mt-1 text-sm leading-6 text-[#6B645A]">
               {state.emptyFreezerFirst
-                ? "Tøm fryseren først: forslagene prioriterer retter, der kan laves med det, der allerede ligger i Fryser 1 og Fryser 2."
-                : "Forslagene starter med frostvarer og tilbud fra de valgte butikker."}
-            </p>
-            <p className="mt-1 text-sm text-zinc-600">
-              Flyt retter med ↑ ↓, vælg Flyt til… eller træk kortet til en anden
-              dag på computer. Ugedage og travle dage bliver, hvor de er.
+                ? "Tøm fryseren først: forslagene prioriterer retter fra Fryser 1 og 2."
+                : "Tryk på en ret for opskriften. Flyt med pilene."}
             </p>
           </div>
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             <button
               type="button"
               aria-pressed={state.emptyFreezerFirst}
@@ -510,10 +575,10 @@ export default function MadplanApp() {
                     : "Normal rangering er slået til igen.",
                 );
               }}
-              className={`min-h-11 flex-1 rounded-md px-3 py-2 text-sm font-semibold sm:flex-none ${
+              className={`col-span-2 min-h-11 rounded-xl px-3 py-2 text-sm font-semibold sm:col-span-1 ${
                 state.emptyFreezerFirst
-                  ? "bg-sky-950 text-white"
-                  : "bg-sky-700 text-white"
+                  ? "bg-[#1E6B87] text-white"
+                  : "bg-[#EBF6FA] text-[#1E6B87]"
               }`}
             >
               Tøm fryseren først
@@ -521,24 +586,24 @@ export default function MadplanApp() {
             <button
               type="button"
               onClick={() => persist(applySuggestions(state, false))}
-              className="min-h-11 flex-1 rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white sm:flex-none"
+              className={mp.btnPrimary}
             >
               Opdater forslag
             </button>
             <button
               type="button"
               onClick={() => persist(applySuggestions(state, true))}
-              className="min-h-11 flex-1 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium sm:flex-none"
+              className={mp.btnSecondary}
             >
               Få flere forslag
             </button>
           </div>
         </div>
 
-        <label className="mb-4 flex min-h-11 items-center gap-2 text-sm text-zinc-700">
+        <label className="mb-4 flex min-h-11 items-center gap-2 text-sm text-[#5C564C]">
           <input
             type="checkbox"
-            className="h-5 w-5 accent-emerald-700"
+            className="h-5 w-5 accent-[#1E7A56]"
             checked={state.autoRefresh}
             onChange={(event) =>
               persist({ ...state, autoRefresh: event.target.checked }, false)
@@ -547,7 +612,7 @@ export default function MadplanApp() {
           Opdater forslag automatisk, når fryser, tørlager eller butikker ændres
         </label>
 
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid items-start gap-3 md:grid-cols-2">
           {WEEKDAYS.map((day) => {
             const dishId = state.week[day.id];
             const dish = dishId ? dishesById.get(dishId) : null;
@@ -562,16 +627,17 @@ export default function MadplanApp() {
               ? dish.offerStoreIds.filter((id) => state.storeIds.includes(id))
               : [];
             const isDropTarget = dropDay === day.id && dragDay !== day.id;
+            const healthScore = dish ? dishHealthScore(dish) : null;
             return (
               <article
                 key={day.id}
                 draggable={desktopDrag && Boolean(dish)}
-                className={`rounded-xl border bg-white p-4 ${
+                className={`overflow-hidden rounded-2xl border shadow-[0_8px_24px_rgba(62,48,28,0.05)] ${
                   isDropTarget
-                    ? "border-emerald-500 ring-2 ring-emerald-200"
+                    ? "border-[#1E7A56] bg-white ring-2 ring-[#CDE8D8]"
                     : eaten
-                      ? "border-emerald-300"
-                      : "border-zinc-200"
+                      ? "border-[#CDE8D8] bg-[#F4FBF7]"
+                      : "border-[#E8E3D9] bg-white"
                 } ${dish ? "cursor-pointer" : ""} ${
                   dragDay === day.id ? "opacity-60" : ""
                 } ${desktopDrag && dish ? "md:cursor-grab" : ""}`}
@@ -623,180 +689,177 @@ export default function MadplanApp() {
                   if (from) moveDish(from, day.id);
                 }}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    className="min-h-11 text-left"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      openRecipe(day.id);
-                    }}
-                    disabled={!dish}
-                  >
-                    <h3 className="font-semibold text-zinc-900">{day.label}</h3>
-                    {dish ? (
-                      <p className="text-sm font-medium text-emerald-800">
-                        {dish.title}
-                      </p>
-                    ) : null}
-                    {busy ? (
-                      <p className="text-xs font-medium text-amber-800">Travl dag</p>
-                    ) : null}
-                    {dish ? (
-                      <p className="text-xs text-zinc-500">Tryk for at se opskriften</p>
-                    ) : null}
-                    {desktopDrag && dish ? (
-                      <p className="hidden text-xs text-zinc-400 md:block">
-                        Træk kortet for at flytte retten
-                      </p>
-                    ) : null}
-                  </button>
-                  <label
-                    className="flex items-center gap-2 text-sm text-zinc-600"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <input
-                      type="checkbox"
-                      className="h-6 w-6 accent-emerald-700"
-                      checked={locked}
-                      onChange={() => toggleLock(day.id)}
-                    />
-                    Behold
-                  </label>
-                </div>
-                <select
-                  className="mt-3 min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm"
-                  value={dishId ?? ""}
-                  onClick={(event) => event.stopPropagation()}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onChange={(event) =>
-                    setDayDish(day.id, event.target.value || null)
-                  }
-                >
-                  <option value="">Ingen ret valgt</option>
-                  {rankedDishes(
-                    state.freezers,
-                    state.storeIds,
-                    0,
-                    state.recipes,
-                    state.emptyFreezerFirst,
-                    state.pantry,
-                  ).map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.title}
-                    </option>
-                  ))}
-                </select>
-                <DayMoveControls
-                  dayId={day.id}
-                  dayLabel={day.label}
-                  onMove={(to) => moveDish(day.id, to)}
-                />
-                {dish ? (
-                  <div className="mt-3 text-sm text-zinc-600">
-                    <div className="mb-2 flex flex-wrap gap-2">
-                      {reason ? (
-                        <p className="inline-flex rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">
-                          {reason}
-                        </p>
-                      ) : null}
-                      {freezerMatch ? (
-                        <p
-                          className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
-                            freezerMatch.matchedCount > 0
-                              ? "bg-sky-100 text-sky-900"
-                              : "bg-zinc-100 text-zinc-600"
-                          }`}
-                        >
-                          {freezerUsageLabel(freezerMatch.matchedCount)}
-                        </p>
-                      ) : null}
-                      {busy ? (
-                        <p className="inline-flex rounded-full bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900">
-                          Travl dag
-                        </p>
-                      ) : null}
-                      {dish && isQuickDish(dish) ? (
-                        <p className="inline-flex rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-950">
-                          Hurtig ret
-                        </p>
-                      ) : null}
-                      {eaten ? (
-                        <p className="inline-flex rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">
-                          Spist
-                        </p>
-                      ) : null}
-                    </div>
-                    <p>{dish.summary}</p>
-                    {freezerMatch && freezerMatch.matchedLabels.length > 0 ? (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {freezerMatch.matchedLabels.map((label) => (
-                          <span
-                            key={label}
-                            className="rounded-full bg-sky-50 px-2 py-1 text-xs font-medium text-sky-900"
-                          >
-                            {label}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                    <p className="mt-2">
-                      Fryser:{" "}
-                      {dish.freezerKeys.length > 0
-                        ? dish.freezerKeys.map(freezerKeyLabel).join(", ")
-                        : "ingen frostvarer påkrævet"}
-                    </p>
-                    <p>
-                      Tilbud:{" "}
-                      {matchingOffers.length > 0
-                        ? matchingOffers
-                            .map(
-                              (id) =>
-                                STORES.find((store) => store.id === id)?.label,
-                            )
-                            .join(", ")
-                        : "ingen match i de valgte butikker"}
-                    </p>
-                    <div
-                      className="mt-1 flex flex-wrap items-center gap-1"
-                      onClick={(event) => event.stopPropagation()}
+                <div className="p-4 pb-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      type="button"
+                      className="min-h-11 min-w-0 flex-1 text-left"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openRecipe(day.id);
+                      }}
+                      disabled={!dish}
                     >
-                      <p>
-                        Ca. {formatKr(dish.estimatedCost)} · sundhed{" "}
-                        {dishHealthScore(dish)}/10 ·{" "}
-                      {healthGrade(dishHealthScore(dish))}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex rounded-full bg-[#ECF7F1] px-2.5 py-1 text-[11px] font-semibold tracking-[0.12em] text-[#1E7A56]">
+                          {weekdayBadge(day.label)}
+                        </span>
+                        {busy ? (
+                          <span className="rounded-full bg-[#FFF1EA] px-2 py-1 text-[11px] font-medium text-[#D96B38]">
+                            Travl dag
+                          </span>
+                        ) : null}
+                        {eaten ? (
+                          <span className="rounded-full bg-[#ECF7F1] px-2 py-1 text-[11px] font-medium text-[#1E7A56]">
+                            Spist
+                          </span>
+                        ) : null}
+                      </div>
+                      {dish ? (
+                        <h3 className="mt-2 text-base font-semibold leading-6 text-[#2A2722]">
+                          {dish.title}
+                        </h3>
+                      ) : (
+                        <h3 className="mt-2 text-base font-semibold text-[#8A8175]">
+                          Ingen ret valgt
+                        </h3>
+                      )}
+                    </button>
+                    <label
+                      className="flex min-h-11 shrink-0 items-center gap-2 text-sm text-[#5C564C]"
+                      onClick={(event) => event.stopPropagation()}
+                      title="Behold retten, når forslag opdateres"
+                    >
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5 accent-[#1E7A56]"
+                        checked={locked}
+                        onChange={() => toggleLock(day.id)}
+                      />
+                      Behold
+                    </label>
+                  </div>
+
+                  {dish ? (
+                    <div className="mt-2">
+                      <div className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#6B645A]">
+                        {typeof dish.prepMinutes === "number" ? (
+                          <span>{dish.prepMinutes} min.</span>
+                        ) : null}
+                        {freezerMatch ? (
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-medium ${
+                              freezerMatch.matchedCount > 0
+                                ? "bg-[#EBF6FA] text-[#1E6B87]"
+                                : "bg-[#F3EFE6] text-[#6B645A]"
+                            }`}
+                          >
+                            {freezerUsageLabel(freezerMatch.matchedCount)}
+                          </span>
+                        ) : null}
+                        {matchingOffers.length > 0 ? (
+                          <span className="rounded-full bg-[#FFF1EA] px-2 py-0.5 font-medium text-[#D96B38]">
+                            Tilbud
+                          </span>
+                        ) : null}
+                        {dish && isQuickDish(dish) ? (
+                          <span className="rounded-full bg-[#FDF5E6] px-2 py-0.5 font-medium text-[#9A5B13]">
+                            Hurtig ret
+                          </span>
+                        ) : null}
+                        {healthScore !== null ? (
+                          <span
+                            className="inline-flex max-w-full flex-wrap items-center font-medium text-[#1E7A56]"
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            {healthGrade(healthScore)}
+                            <HealthInfo title={`Sundhed for ${dish.title}`}>
+                              {(() => {
+                                const explanation = dishHealthExplanation(dish);
+                                const nutrition = nutritionForDish(dish);
+                                return (
+                                  <>
+                                    <p className="font-medium">
+                                      {explanation.score}/10 · {explanation.grade}
+                                    </p>
+                                    <ul className="mt-1 grid grid-cols-2 gap-1 text-xs">
+                                      {explanation.pillars.map((pillar) => (
+                                        <li key={pillar.label}>
+                                          {pillar.label}: {pillar.value}/10 ({pillar.level})
+                                        </li>
+                                      ))}
+                                    </ul>
+                                    <p className="mt-2">{explanation.reason}</p>
+                                    <NutritionGrid
+                                      label="Ca. pr. portion"
+                                      kcal={nutrition.kcal}
+                                      protein={nutrition.protein}
+                                      carbs={nutrition.carbs}
+                                      fat={nutrition.fat}
+                                      fiber={nutrition.fiber}
+                                      note={nutrition.sourceNote}
+                                    />
+                                  </>
+                                );
+                              })()}
+                            </HealthInfo>
+                          </span>
+                        ) : null}
+                        <span className="ml-auto text-[#1E7A56]">Se opskrift ›</span>
+                      </div>
+                      <p className="mt-2 text-xs text-[#6B645A]">
+                        Ca. {formatKr(dish.estimatedCost)}
+                        {reason ? ` · ${reason}` : ""}
+                        {matchingOffers.length > 0
+                          ? ` · ${matchingOffers
+                              .map(
+                                (id) =>
+                                  STORES.find((store) => store.id === id)?.label,
+                              )
+                              .join(", ")}`
+                          : ""}
+                        {dish.freezerKeys.length > 0
+                          ? ` · ${dish.freezerKeys.map(freezerKeyLabel).join(", ")}`
+                          : ""}
                       </p>
-                      <HealthInfo title={`Sundhed for ${dish.title}`}>
-                        {(() => {
-                          const explanation = dishHealthExplanation(dish);
-                          const nutrition = nutritionForDish(dish);
-                          return (
-                            <>
-                              <p className="font-medium">
-                                {explanation.score}/10 · {explanation.grade}
-                              </p>
-                              <ul className="mt-1 grid grid-cols-2 gap-1 text-xs">
-                                {explanation.pillars.map((pillar) => (
-                                  <li key={pillar.label}>
-                                    {pillar.label}: {pillar.value}/10 ({pillar.level})
-                                  </li>
-                                ))}
-                              </ul>
-                              <p className="mt-2">{explanation.reason}</p>
-                              <NutritionGrid
-                                label="Ca. pr. portion"
-                                kcal={nutrition.kcal}
-                                protein={nutrition.protein}
-                                carbs={nutrition.carbs}
-                                fat={nutrition.fat}
-                                fiber={nutrition.fiber}
-                                note={nutrition.sourceNote}
-                              />
-                            </>
-                          );
-                        })()}
-                      </HealthInfo>
+                      {desktopDrag ? (
+                        <p className="mt-1 hidden text-xs text-[#A39A8C] md:block">
+                          Træk kortet for at flytte retten
+                        </p>
+                      ) : null}
                     </div>
+                  ) : null}
+
+                  <select
+                    className="mt-3 min-h-11 w-full rounded-xl border border-[#E8E3D9] bg-[#FAF8F3] px-3 text-sm text-[#2A2722]"
+                    value={dishId ?? ""}
+                    onClick={(event) => event.stopPropagation()}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onChange={(event) =>
+                      setDayDish(day.id, event.target.value || null)
+                    }
+                  >
+                    <option value="">Ingen ret valgt</option>
+                    {rankedDishes(
+                      state.freezers,
+                      state.storeIds,
+                      0,
+                      state.recipes,
+                      state.emptyFreezerFirst,
+                      state.pantry,
+                    ).map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div
+                  className="flex flex-nowrap items-center gap-2 border-t border-[#E8E3D9] bg-[#FAF8F3] px-3 py-2"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  {dish ? (
                     <button
                       type="button"
                       aria-pressed={eaten}
@@ -804,23 +867,32 @@ export default function MadplanApp() {
                         event.stopPropagation();
                         toggleEaten(day.id);
                       }}
-                      className={`mt-3 min-h-11 rounded-md px-3 py-2 text-sm font-medium ${
+                      className={`min-h-11 shrink-0 rounded-xl px-3 py-2 text-sm font-semibold ${
                         eaten
-                          ? "border border-emerald-700 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
-                          : "bg-emerald-800 text-white hover:bg-emerald-900"
+                          ? "border border-[#1E7A56] bg-[#ECF7F1] text-[#1E7A56]"
+                          : "bg-[#1E7A56] text-white hover:bg-[#166547]"
                       }`}
                     >
                       {eaten ? "Spist ✓" : "Markér spist"}
                     </button>
-                  </div>
-                ) : null}
+                  ) : (
+                    <span className="min-h-11 shrink-0 px-1 text-xs text-[#8A8175]">
+                      Vælg en ret
+                    </span>
+                  )}
+                  <DayMoveControls
+                    dayId={day.id}
+                    dayLabel={day.label}
+                    onMove={(to) => moveDish(day.id, to)}
+                  />
+                </div>
               </article>
             );
           })}
         </div>
 
         {extraSuggestions.length > 0 ? (
-          <p className="mt-3 text-sm text-zinc-500">
+          <p className="mt-3 text-sm text-[#8A8175]">
             Flere idéer i puljen:{" "}
             {extraSuggestions
               .slice(0, 5)
@@ -833,36 +905,36 @@ export default function MadplanApp() {
       <section className="mt-8 scroll-mt-36">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-zinc-900">Indkøbsliste</h2>
-            <p className="mt-1 text-sm text-zinc-600">
-              Varer fra fryseren og tørlageret er markeret, så I kun køber det,
-              der mangler.
+            <h2 className={mp.heading}>Indkøbsliste</h2>
+            <p className="mt-1 text-sm leading-6 text-[#6B645A]">
+              {totals.buyCount} varer at købe. Varer fra fryseren og tørlageret
+              er samlet for sig, så I kun køber det, der mangler.
             </p>
           </div>
           <button
             type="button"
             onClick={handleKeep}
-            className="min-h-11 rounded-md bg-amber-500 px-3 py-2 text-sm font-medium text-zinc-950"
+            className={`${mp.btnWarm} w-full sm:w-auto`}
           >
             {copied === "keep" ? "Listen er kopieret" : "Send til Google Keep"}
           </button>
         </div>
 
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-zinc-200 bg-white p-4">
-            <p className="text-sm text-zinc-500">Ca. indkøb</p>
-            <p className="mt-1 text-xl font-semibold text-zinc-900">
+        <div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
+          <div className={mp.cardPad}>
+            <p className="text-sm text-[#6B645A]">Ca. indkøb</p>
+            <p className="mt-1 text-xl font-semibold text-[#D96B38]">
               {formatKr(totals.buyTotal)}
             </p>
-            <p className="mt-1 text-sm text-zinc-600">
+            <p className="mt-1 text-sm leading-6 text-[#6B645A]">
               {formatKr(totals.saved)} sparet via fryser og tørlager (
               {totals.freezerCount} frostvarer, {totals.pantryCount}{" "}
               tørlagervarer).
             </p>
           </div>
-          <div className="rounded-xl border border-zinc-200 bg-white p-4">
-            <div className="flex items-center gap-1">
-              <p className="text-sm text-zinc-500">Sundhed</p>
+          <div className={`${mp.cardPad} bg-[#ECF7F1]`}>
+            <div className="flex flex-wrap items-center gap-1">
+              <p className="text-sm text-[#1E7A56]">Sundhed</p>
               <HealthInfo title="Ugens sundhed">
                 <p className="font-medium">Sådan er ugens karakter sat</p>
                 <p className="mt-1">{weekHealth.reason}</p>
@@ -880,10 +952,10 @@ export default function MadplanApp() {
                 ) : null}
               </HealthInfo>
             </div>
-            <p className="mt-1 text-xl font-semibold text-zinc-900">
+            <p className="mt-1 text-xl font-semibold text-[#1E7A56]">
               {health.score}/10 · {health.grade}
             </p>
-            <p className="mt-1 text-sm text-zinc-600">{health.summary}</p>
+            <p className="mt-1 text-sm leading-6 text-[#3F6B56]">{health.summary}</p>
           </div>
         </div>
 
@@ -898,10 +970,10 @@ export default function MadplanApp() {
               key={id}
               type="button"
               onClick={() => setListView(id)}
-              className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium ${
+              className={`min-h-11 rounded-full px-4 py-2 text-sm font-medium ${
                 listView === id
-                  ? "bg-zinc-900 text-white"
-                  : "border border-zinc-300 bg-white text-zinc-800"
+                  ? "bg-[#1E7A56] text-white"
+                  : "border border-[#E8E3D9] bg-white text-[#2A2722]"
               }`}
             >
               {label}
@@ -909,83 +981,81 @@ export default function MadplanApp() {
           ))}
         </div>
 
-        {listView === "store" ? (
-          <div className="mt-3 space-y-3">
-            {groupedBuyRows(rows).map(([store, storeRows]) => (
-              <div
-                key={store}
-                className="overflow-hidden rounded-xl border border-zinc-200 bg-white"
-              >
-                <p className="border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-900">
-                  {store}
-                </p>
-                <ul className="divide-y divide-zinc-200">
-                  {storeRows.map((row) => (
-                    <ShoppingListItem key={row.name} row={row} />
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {rows.filter(isShoppingRowOnHand).length > 0 ? (
-              <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-                <p className="border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-900">
-                  Allerede hjemme
-                </p>
-                <ul className="divide-y divide-zinc-200">
-                  {rows.filter(isShoppingRowOnHand).map((row) => (
-                    <ShoppingListItem key={row.name} row={row} />
-                  ))}
-                </ul>
-              </div>
+        <div className="mt-4">
+          <h3 className="mb-2 text-sm font-semibold text-[#2A2722]">Skal købes</h3>
+          {listView === "store" ? (
+            <div className="space-y-3">
+              {groupedBuyRows(rows).map(([store, storeRows]) => (
+                <div
+                  key={store}
+                  className="overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white"
+                >
+                  <p className="border-b border-[#F0D8CC] bg-[#FFF1EA] px-4 py-2 text-sm font-semibold text-[#D96B38]">
+                    {store}
+                  </p>
+                  <ul className="divide-y divide-[#E8E3D9]">
+                    {storeRows.map((row) => (
+                      <ShoppingListItem key={row.name} row={row} />
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <ul className="divide-y divide-[#E8E3D9] overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
+              {buyRows.map((row) => (
+                <ShoppingListItem key={row.name} row={row} />
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {onHandRows.length > 0 ? (
+          <div className="mt-4 overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
+            <button
+              type="button"
+              aria-expanded={onHandOpen}
+              onClick={() => setOnHandOpen((current) => !current)}
+              className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left"
+            >
+              <span>
+                <span className="block text-sm font-semibold text-[#2A2722]">
+                  Har allerede (fryser & tørlager)
+                </span>
+                <span className="block text-xs text-[#6B645A]">
+                  {onHandRows.length} varer I ikke behøver at købe
+                </span>
+              </span>
+              <span className="text-sm font-medium text-[#1E7A56]">
+                {onHandOpen ? "Skjul" : "Vis"}
+              </span>
+            </button>
+            {onHandOpen ? (
+              <ul className="divide-y divide-[#E8E3D9] border-t border-[#E8E3D9]">
+                {onHandRows.map((row) => (
+                  <ShoppingListItem key={row.name} row={row} />
+                ))}
+              </ul>
             ) : null}
           </div>
-        ) : (
-          <ul className="mt-3 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white">
-            {rows.map((row) => (
-              <ShoppingListItem key={row.name} row={row} />
-            ))}
-          </ul>
-        )}
-      </section>
+        ) : null}
 
-      <section className="mt-8 rounded-xl border border-zinc-200 bg-white px-4 py-3">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-sm text-zinc-700">
-            <span className="font-medium text-zinc-900">Butikker: </span>
-            {selectedStoreLabels.length > 0
-              ? selectedStoreLabels.join(", ")
-              : "Ingen valgt"}
-          </p>
+        <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
-            aria-expanded={storesOpen}
-            onClick={() => setStoresOpen((current) => !current)}
-            className="min-h-11 shrink-0 rounded-md border border-zinc-300 px-3 text-sm font-medium"
+            onClick={handleCopyList}
+            className={mp.btnSecondary}
           >
-            {storesOpen ? "Luk" : "Ændr"}
+            {copied === "list" ? "Listen er kopieret" : "Kopiér indkøbsliste"}
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className={mp.btnSecondary}
+          >
+            {copied === "link" ? "Linket er kopieret" : "Kopiér link med valg"}
           </button>
         </div>
-        {storesOpen ? (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {STORES.map((store) => {
-              const active = state.storeIds.includes(store.id);
-              return (
-                <button
-                  key={store.id}
-                  type="button"
-                  onClick={() => toggleStore(store.id)}
-                  className={`min-h-11 rounded-full px-3 py-2 text-sm font-medium ${
-                    active
-                      ? "bg-emerald-800 text-white"
-                      : "border border-zinc-300 bg-white text-zinc-800"
-                  }`}
-                >
-                  {store.label}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
       </section>
 
       <FreezerBoard freezers={state.freezers} onChange={updateFreezers} />
@@ -994,29 +1064,15 @@ export default function MadplanApp() {
       <div className="mt-6 flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={handleCopyList}
-          className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium"
-        >
-          {copied === "list" ? "Listen er kopieret" : "Kopiér indkøbsliste"}
-        </button>
-        <button
-          type="button"
-          onClick={handleCopyLink}
-          className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium"
-        >
-          {copied === "link" ? "Linket er kopieret" : "Kopiér link med valg"}
-        </button>
-        <button
-          type="button"
           onClick={() => downloadJson(state)}
-          className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium"
+          className={mp.btnSecondary}
         >
           Eksportér backup
         </button>
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium"
+          className={mp.btnSecondary}
         >
           Importér backup
         </button>
@@ -1028,7 +1084,7 @@ export default function MadplanApp() {
               storeIds: [...DEFAULT_STORE_IDS],
             })
           }
-          className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium"
+          className={mp.btnSecondary}
         >
           Nulstil butikker
         </button>
@@ -1045,23 +1101,23 @@ export default function MadplanApp() {
         />
       </div>
 
-      <details className="mt-8 rounded-xl border border-zinc-200 bg-white p-4">
-        <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-zinc-900">
+      <details className={`mt-8 ${mp.cardPad}`}>
+        <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-[#2A2722]">
           Verificerede tilbud i de valgte butikker
         </summary>
-        <p className="mt-2 text-sm text-zinc-600">
+        <p className="mt-2 text-sm leading-6 text-[#6B645A]">
           Tilbuddene er tjekket for {OFFERS_VALID}. Butikker uden verificerede
           tilbud i denne uge vises stadig i vælgeren.
         </p>
         {visibleOffers.length === 0 ? (
-          <p className="mt-3 text-sm text-zinc-600">
+          <p className="mt-3 text-sm text-[#6B645A]">
             Ingen verificerede tilbud for de valgte butikker.
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[28rem] text-left text-sm">
               <thead>
-                <tr className="border-b border-zinc-200 text-zinc-500">
+                <tr className="border-b border-[#E8E3D9] text-[#8A8175]">
                   <th className="py-2 pr-3 font-medium">Butik</th>
                   <th className="py-2 pr-3 font-medium">Vare</th>
                   <th className="py-2 font-medium">Pris</th>
@@ -1071,11 +1127,13 @@ export default function MadplanApp() {
                 {visibleOffers.map((offer) => (
                   <tr
                     key={`${offer.store}-${offer.item}`}
-                    className="border-b border-zinc-100 last:border-0"
+                    className="border-b border-[#F3EFE6] last:border-0"
                   >
                     <td className="py-2 pr-3 align-top">{offer.store}</td>
                     <td className="py-2 pr-3 align-top">{offer.item}</td>
-                    <td className="py-2 align-top font-medium">{offer.price}</td>
+                    <td className="py-2 align-top font-medium text-[#D96B38]">
+                      {offer.price}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1095,13 +1153,13 @@ export default function MadplanApp() {
       ) : null}
 
       {toast ? (
-        <div className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-xl bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg">
+        <div className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl bg-[#2A2722] px-4 py-3 text-sm text-white shadow-lg">
           <p>{toast}</p>
           {undoState ? (
             <button
               type="button"
               onClick={undoLastChange}
-              className="min-h-10 shrink-0 rounded-md bg-white px-3 text-sm font-medium text-zinc-900"
+              className="min-h-10 shrink-0 rounded-xl bg-white px-3 text-sm font-medium text-[#2A2722]"
             >
               Fortryd
             </button>

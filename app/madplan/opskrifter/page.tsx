@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import RecipesApp from "../RecipesApp";
 
 export const metadata: Metadata = {
-  title: "Opskriftskartotek",
+  title: "Opskrifter",
   description:
     "Gem familiens egne opskrifter, så madplanen kan foreslå retter, I kan lide.",
   robots: {

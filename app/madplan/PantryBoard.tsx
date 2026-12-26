@@ -110,19 +110,19 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-4 py-3 text-left"
+        className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-[#EBD7B0] bg-[#FDF5E6] px-4 py-3 text-left shadow-[0_8px_24px_rgba(154,91,19,0.06)]"
       >
         <span>
-          <span className="block text-sm font-semibold text-zinc-900">
+          <span className="block text-sm font-semibold text-[#9A5B13]">
             Tørlager ({summary.totalQty} varer)
           </span>
-          <span className="mt-0.5 block text-xs text-zinc-500">
+          <span className="mt-0.5 block text-xs text-[#A67A3A]">
             {open ? "Skjul hylder og indhold" : "Åbn for at rette indhold"}
           </span>
         </span>
         <span
           aria-hidden="true"
-          className={`text-lg text-amber-800 transition-transform ${
+          className={`text-lg text-[#9A5B13] transition-transform ${
             open ? "rotate-180" : ""
           }`}
         >
@@ -133,27 +133,27 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
       {open ? (
         <>
           <div className="mb-3 mt-3 flex flex-wrap items-end justify-between gap-3">
-            <p className="text-sm text-zinc-600">
+            <p className="text-sm leading-6 text-[#6B645A]">
               Hylder til dåsemad, mel, pasta og andet tørt. Omdøb hylderne og
               ret indholdet, så indkøbslisten kun viser det, der mangler.
             </p>
             <button
               type="button"
               onClick={addTypicalStaples}
-              className="min-h-11 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-950"
+              className="min-h-11 rounded-xl border border-[#EBD7B0] bg-[#FDF5E6] px-3 py-2 text-sm font-medium text-[#9A5B13]"
             >
               Tilføj typiske basisvarer
             </button>
           </div>
 
-          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 sm:p-4">
-            <label className="block text-sm font-medium text-amber-950">
+          <div className="mb-4 rounded-2xl border border-[#EBD7B0] bg-[#FDF5E6] p-3 sm:p-4">
+            <label className="block text-sm font-medium text-[#9A5B13]">
               Søg eller tilføj tørvarer
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="fx hakkede tomater, ris, ketchup, tortillas"
-                className="mt-2 min-h-11 w-full rounded-md border border-amber-200 bg-white px-3 py-2 text-sm text-zinc-900"
+                className="mt-2 min-h-11 w-full rounded-xl border border-[#EBD7B0] bg-white px-3 py-2 text-sm text-[#2A2722]"
               />
             </label>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -162,14 +162,14 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
                   key={item.pantryKey}
                   type="button"
                   onClick={() => addItem(item.shelfId, item.name)}
-                  className="min-h-10 rounded-full bg-white px-3 py-1 text-xs font-medium text-amber-950 ring-1 ring-amber-200"
+                  className="min-h-10 rounded-full bg-white px-3 py-1 text-xs font-medium text-[#9A5B13] ring-1 ring-[#EBD7B0]"
                 >
                   + {item.name}
                 </button>
               ))}
             </div>
             {existingMatches.length > 0 ? (
-              <p className="mt-3 text-sm text-amber-950">
+              <p className="mt-3 text-sm text-[#9A5B13]">
                 Fundet på tørlageret:{" "}
                 {existingMatches
                   .map((item) => `${item.qty}× ${item.name}`)
@@ -180,7 +180,7 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
               <select
                 value={targetShelfId}
                 onChange={(event) => setTargetShelfId(event.target.value)}
-                className="min-h-11 rounded-md border border-amber-200 bg-white px-3 text-sm"
+                className="min-h-11 rounded-xl border border-[#EBD7B0] bg-white px-3 text-sm"
                 aria-label="Hylde til ny vare"
               >
                 {pantry.map((shelf) => (
@@ -192,12 +192,12 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
               <button
                 type="button"
                 onClick={() => addItem(targetShelfId, query)}
-                className="min-h-11 rounded-md bg-amber-800 px-3 py-2 text-sm font-medium text-white"
+                className="min-h-11 rounded-xl bg-[#9A5B13] px-3 py-2 text-sm font-medium text-white"
               >
                 Tilføj søgning
               </button>
             </div>
-            <p className="mt-3 text-sm text-amber-950">
+            <p className="mt-3 text-sm text-[#9A5B13]">
               I alt {summary.totalQty} varer fordelt på {summary.itemKinds}{" "}
               slags.
             </p>
@@ -213,10 +213,10 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
               return (
                 <article
                   key={shelf.id}
-                  className="rounded-xl border border-amber-200 bg-white p-3"
+                  className="rounded-2xl border border-[#EBD7B0] bg-white p-3 shadow-[0_8px_24px_rgba(154,91,19,0.05)]"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-amber-800">
+                    <span className="text-xs font-semibold text-[#9A5B13]">
                       Hylde {index + 1}
                     </span>
                     <input
@@ -227,19 +227,19 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
                           name: event.target.value,
                         })
                       }
-                      className="min-h-10 flex-1 rounded-md border border-amber-100 px-2 py-1 text-sm font-medium text-zinc-900"
+                      className="min-h-10 flex-1 rounded-xl border border-[#EBD7B0] px-2 py-1 text-sm font-medium text-[#2A2722]"
                       aria-label={`Navn på hylde ${index + 1}`}
                     />
                   </div>
 
                   {visibleItems.length === 0 ? (
-                    <p className="mt-2 text-sm text-zinc-500">Tom hylde</p>
+                    <p className="mt-2 text-sm text-[#6B645A]">Tom hylde</p>
                   ) : (
                     <ul className="mt-2 space-y-2">
                       {visibleItems.map((item) => (
                         <li
                           key={item.id}
-                          className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-2 py-2"
+                          className="flex flex-wrap items-center gap-2 rounded-xl bg-[#FDF5E6] px-2 py-2"
                         >
                           <input
                             value={item.name}
@@ -253,12 +253,12 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
                                 ),
                               })
                             }
-                            className="min-h-10 min-w-0 flex-1 rounded-md border border-amber-100 bg-white px-2 py-1 text-sm"
+                            className="min-h-10 min-w-0 flex-1 rounded-xl border border-[#EBD7B0] bg-white px-2 py-1 text-sm"
                           />
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
-                              className="min-h-10 min-w-10 rounded-md border border-amber-200 bg-white text-lg"
+                              className="min-h-10 min-w-10 rounded-xl border border-[#EBD7B0] bg-white text-lg"
                               onClick={() =>
                                 updateShelf(shelf.id, {
                                   ...shelf,
@@ -283,7 +283,7 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
                             </span>
                             <button
                               type="button"
-                              className="min-h-10 min-w-10 rounded-md border border-amber-200 bg-white text-lg"
+                              className="min-h-10 min-w-10 rounded-xl border border-[#EBD7B0] bg-white text-lg"
                               onClick={() =>
                                 updateShelf(shelf.id, {
                                   ...shelf,
@@ -300,7 +300,7 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
                             </button>
                             <button
                               type="button"
-                              className="min-h-10 rounded-md px-2 text-sm text-rose-700"
+                              className="min-h-10 rounded-xl px-2 text-sm text-[#B42318]"
                               onClick={() =>
                                 updateShelf(shelf.id, {
                                   ...shelf,
@@ -328,7 +328,7 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
                           key={`${shelf.id}-${item.pantryKey}`}
                           type="button"
                           onClick={() => addItem(shelf.id, item.name)}
-                          className="min-h-10 rounded-full border border-amber-200 bg-white px-3 text-xs font-medium text-amber-950"
+                          className="min-h-10 rounded-full border border-[#EBD7B0] bg-white px-3 text-xs font-medium text-[#9A5B13]"
                         >
                           + {item.name}
                         </button>

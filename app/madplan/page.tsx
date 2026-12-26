@@ -17,7 +17,7 @@ export default function MadplanPage() {
     <Suspense
       fallback={
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6">
-          <p className="text-zinc-600">Indlæser madplan…</p>
+          <p className="text-[#6B645A]">Indlæser madplan…</p>
         </main>
       }
     >

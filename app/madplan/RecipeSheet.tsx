@@ -61,19 +61,21 @@ export default function RecipeSheet({
       <button
         type="button"
         aria-label="Luk opskrift"
-        className="absolute inset-0 bg-zinc-950/50"
+        className="absolute inset-0 bg-[#2A2722]/45"
         onClick={onClose}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl"
+        className="relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-xl sm:rounded-3xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-4 py-3">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E8E3D9] bg-[#FAF8F3] px-4 py-3">
           <div>
-            <p className="text-xs font-medium text-emerald-800">{dayLabel} · Se opskrift</p>
-            <h2 id={titleId} className="mt-1 text-lg font-semibold text-zinc-900">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#1E7A56]">
+              {dayLabel} · Se opskrift
+            </p>
+            <h2 id={titleId} className="mt-1 text-lg font-semibold text-[#2A2722]">
               {dish.title}
             </h2>
           </div>
@@ -81,27 +83,27 @@ export default function RecipeSheet({
             ref={closeRef}
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-zinc-300 text-sm font-medium text-zinc-800"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E8E3D9] bg-white text-sm font-medium text-[#2A2722]"
           >
             Luk
           </button>
         </div>
 
         <div className="overflow-y-auto px-4 py-4">
-          <p className="text-sm text-zinc-600">{dish.summary}</p>
+          <p className="text-sm leading-6 text-[#6B645A]">{dish.summary}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {typeof dish.prepMinutes === "number" ? (
-              <span className="rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-700">
+              <span className="rounded-full bg-[#F3EFE6] px-2.5 py-1 text-xs font-medium text-[#5C564C]">
                 {dish.prepMinutes} min.
               </span>
             ) : null}
-            <span className="rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-700">
+            <span className="rounded-full bg-[#F3EFE6] px-2.5 py-1 text-xs font-medium text-[#5C564C]">
               {PLAN_SERVINGS}
             </span>
             {tags.map((tag) => (
               <span
                 key={tag}
-                className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800"
+                className="rounded-full bg-[#ECF7F1] px-2.5 py-1 text-xs font-medium text-[#1E7A56]"
               >
                 {tag}
               </span>
@@ -109,8 +111,8 @@ export default function RecipeSheet({
           </div>
 
           <section className="mt-5">
-            <h3 className="text-sm font-semibold text-zinc-900">Ingredienser</h3>
-            <ul className="mt-2 divide-y divide-zinc-100 rounded-xl border border-zinc-200">
+            <h3 className="text-sm font-semibold text-[#2A2722]">Ingredienser</h3>
+            <ul className="mt-2 divide-y divide-[#E8E3D9] overflow-hidden rounded-2xl border border-[#E8E3D9]">
               {dish.ingredients.map((ingredient) => {
                 const inFreezer = ingredientInFreezer(ingredient.freezerKeys, freezers);
                 const pantryCoverage = ingredientPantryCoverage(ingredient.name, pantry);
@@ -118,18 +120,18 @@ export default function RecipeSheet({
                 return (
                   <li key={`${ingredient.name}-${ingredient.amount}`} className="px-3 py-2.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="font-medium text-zinc-900">{ingredient.name}</p>
-                      <p className="text-sm text-zinc-600">{ingredient.amount}</p>
+                      <p className="font-medium text-[#2A2722]">{ingredient.name}</p>
+                      <p className="text-sm text-[#6B645A]">{ingredient.amount}</p>
                     </div>
                     {inFreezer || inPantry ? (
                       <div className="mt-1 flex flex-wrap gap-1.5">
                         {inFreezer ? (
-                          <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-900">
+                          <span className="rounded-full bg-[#EBF6FA] px-2 py-0.5 text-[11px] font-medium text-[#1E6B87]">
                             Fryser
                           </span>
                         ) : null}
                         {inPantry ? (
-                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-950">
+                          <span className="rounded-full bg-[#FDF5E6] px-2 py-0.5 text-[11px] font-medium text-[#9A5B13]">
                             Tørlager
                           </span>
                         ) : null}
@@ -143,13 +145,13 @@ export default function RecipeSheet({
 
           {catalog ? (
             <section className="mt-5">
-              <h3 className="text-sm font-semibold text-zinc-900">Familieopskrift</h3>
+              <h3 className="text-sm font-semibold text-[#2A2722]">Familieopskrift</h3>
               {dish.notes?.trim() ? (
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-zinc-700">
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#5C564C]">
                   {dish.notes}
                 </p>
               ) : (
-                <p className="mt-2 text-sm text-zinc-600">
+                <p className="mt-2 text-sm text-[#6B645A]">
                   Der er ingen ekstra noter gemt til denne opskrift.
                 </p>
               )}
@@ -159,14 +161,14 @@ export default function RecipeSheet({
                     href={externalLink}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center rounded-md bg-emerald-800 px-3 py-2 text-sm font-medium text-white"
+                    className="inline-flex min-h-11 items-center rounded-xl bg-[#1E7A56] px-3 py-2 text-sm font-medium text-white"
                   >
                     Åbn opskriftslink
                   </a>
                 ) : null}
                 <Link
                   href="/madplan/opskrifter"
-                  className="inline-flex min-h-11 items-center rounded-md border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-800"
+                  className="inline-flex min-h-11 items-center rounded-xl border border-[#E8E3D9] px-3 py-2 text-sm font-medium text-[#2A2722]"
                 >
                   Rediger i Opskriftskartotek
                 </Link>
@@ -175,12 +177,12 @@ export default function RecipeSheet({
           ) : null}
 
           <section className="mt-5 pb-2">
-            <h3 className="text-sm font-semibold text-zinc-900">Fremgangsmåde</h3>
+            <h3 className="text-sm font-semibold text-[#2A2722]">Fremgangsmåde</h3>
             {steps.length > 0 ? (
               <ol className="mt-2 space-y-3">
                 {steps.map((step, index) => (
-                  <li key={`${index}-${step}`} className="flex gap-3 text-sm leading-6 text-zinc-700">
-                    <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-xs font-semibold text-white">
+                  <li key={`${index}-${step}`} className="flex gap-3 text-sm leading-6 text-[#5C564C]">
+                    <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1E7A56] text-xs font-semibold text-white">
                       {index + 1}
                     </span>
                     <span>{step}</span>
@@ -188,7 +190,7 @@ export default function RecipeSheet({
                 ))}
               </ol>
             ) : (
-              <p className="mt-2 text-sm text-zinc-600">
+              <p className="mt-2 text-sm text-[#6B645A]">
                 Der er ingen gemt fremgangsmåde til denne ret.
               </p>
             )}
