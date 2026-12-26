@@ -7,6 +7,7 @@ import FreezerBoard from "./FreezerBoard";
 import HealthInfo, { NutritionGrid } from "./HealthInfo";
 import PantryBoard from "./PantryBoard";
 import MadplanNav from "./MadplanNav";
+import RecipeSheet from "./RecipeSheet";
 import SyncStatusBadge from "./SyncStatusBadge";
 import {
   WEEKDAYS,
@@ -16,6 +17,7 @@ import {
   dishHealthExplanation,
   dishHealthScore,
   eatPlannedDish,
+  uneatPlannedDish,
   formatKr,
   freezerKeyLabel,
   freezerUsageLabel,
@@ -142,6 +144,7 @@ export default function MadplanApp() {
   const [storesOpen, setStoresOpen] = useState(false);
   const [listView, setListView] = useState<"all" | "store">("all");
   const [weekHealthOpen, setWeekHealthOpen] = useState(false);
+  const [recipeDay, setRecipeDay] = useState<WeekdayId | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const dishes = selectedDishes(state.week, state.recipes);
@@ -177,6 +180,10 @@ export default function MadplanApp() {
   const selectedStoreLabels = STORES.filter((store) =>
     state.storeIds.includes(store.id),
   ).map((store) => store.label);
+  const recipeDishId = recipeDay ? state.week[recipeDay] : null;
+  const recipeDish = recipeDishId ? dishesById.get(recipeDishId) ?? null : null;
+  const recipeDayLabel =
+    WEEKDAYS.find((day) => day.id === recipeDay)?.label ?? "";
 
   function persist(next: MadplanState, syncUrl = true) {
     saveMadplan(next);
@@ -204,11 +211,25 @@ export default function MadplanApp() {
     persist(next.autoRefresh ? applySuggestions(next, false) : next);
   }
 
-  function markEaten(dayId: WeekdayId) {
-    if (!state.week[dayId] || state.eatenDays.includes(dayId)) return;
-    const previous = state;
+  function toggleEaten(dayId: WeekdayId) {
+    if (!state.week[dayId]) return;
+    if (state.eatenDays.includes(dayId)) {
+      const restored = Boolean(state.eatenRecords?.[dayId]);
+      persist(uneatPlannedDish(state, dayId));
+      showToast(
+        restored
+          ? "Dagen er ikke længere markeret som spist, og fryseren er sat tilbage."
+          : "Dagen er ikke længere markeret som spist.",
+      );
+      return;
+    }
     persist(eatPlannedDish(state, dayId));
-    showToast("Retten er markeret som spist, og fryseren er opdateret.", previous);
+    showToast("Retten er markeret som spist, og fryseren er opdateret.");
+  }
+
+  function openRecipe(dayId: WeekdayId) {
+    if (!state.week[dayId]) return;
+    setRecipeDay(dayId);
   }
 
   function undoLastChange() {
@@ -510,16 +531,36 @@ export default function MadplanApp() {
                 key={day.id}
                 className={`rounded-xl border bg-white p-4 ${
                   eaten ? "border-emerald-300" : "border-zinc-200"
-                }`}
+                } ${dish ? "cursor-pointer" : ""}`}
+                onClick={() => openRecipe(day.id)}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div>
+                  <button
+                    type="button"
+                    className="min-h-11 text-left"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openRecipe(day.id);
+                    }}
+                    disabled={!dish}
+                  >
                     <h3 className="font-semibold text-zinc-900">{day.label}</h3>
+                    {dish ? (
+                      <p className="text-sm font-medium text-emerald-800">
+                        {dish.title}
+                      </p>
+                    ) : null}
                     {busy ? (
                       <p className="text-xs font-medium text-amber-800">Travl dag</p>
                     ) : null}
-                  </div>
-                  <label className="flex items-center gap-2 text-sm text-zinc-600">
+                    {dish ? (
+                      <p className="text-xs text-zinc-500">Tryk for at se opskriften</p>
+                    ) : null}
+                  </button>
+                  <label
+                    className="flex items-center gap-2 text-sm text-zinc-600"
+                    onClick={(event) => event.stopPropagation()}
+                  >
                     <input
                       type="checkbox"
                       className="h-6 w-6 accent-emerald-700"
@@ -532,6 +573,8 @@ export default function MadplanApp() {
                 <select
                   className="mt-3 min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm"
                   value={dishId ?? ""}
+                  onClick={(event) => event.stopPropagation()}
+                  onPointerDown={(event) => event.stopPropagation()}
                   onChange={(event) =>
                     setDayDish(day.id, event.target.value || null)
                   }
@@ -615,7 +658,10 @@ export default function MadplanApp() {
                             .join(", ")
                         : "ingen match i de valgte butikker"}
                     </p>
-                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                    <div
+                      className="mt-1 flex flex-wrap items-center gap-1"
+                      onClick={(event) => event.stopPropagation()}
+                    >
                       <p>
                         Ca. {formatKr(dish.estimatedCost)} · sundhed{" "}
                         {dishHealthScore(dish)}/10 ·{" "}
@@ -654,11 +700,18 @@ export default function MadplanApp() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => markEaten(day.id)}
-                      disabled={eaten}
-                      className="mt-3 min-h-11 rounded-md bg-emerald-800 px-3 py-2 text-sm font-medium text-white disabled:bg-emerald-100 disabled:text-emerald-800"
+                      aria-pressed={eaten}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        toggleEaten(day.id);
+                      }}
+                      className={`mt-3 min-h-11 rounded-md px-3 py-2 text-sm font-medium ${
+                        eaten
+                          ? "border border-emerald-700 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+                          : "bg-emerald-800 text-white hover:bg-emerald-900"
+                      }`}
                     >
-                      {eaten ? "Spist ✓" : "Spist ✓"}
+                      {eaten ? "Spist ✓" : "Markér spist"}
                     </button>
                   </div>
                 ) : null}
@@ -931,6 +984,16 @@ export default function MadplanApp() {
           </div>
         )}
       </details>
+
+      {recipeDish ? (
+        <RecipeSheet
+          dish={recipeDish}
+          dayLabel={recipeDayLabel}
+          freezers={state.freezers}
+          pantry={state.pantry}
+          onClose={() => setRecipeDay(null)}
+        />
+      ) : null}
 
       {toast ? (
         <div className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-xl bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg">

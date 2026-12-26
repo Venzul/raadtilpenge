@@ -1,3 +1,4 @@
+import { withBuiltinRecipeDetails } from "./dish-recipes";
 import { DISHES } from "./dishes";
 import {
   RECIPE_TAGS,
@@ -48,6 +49,24 @@ export function recipeDishId(recipeId: string): string {
   return `recipe:${recipeId}`;
 }
 
+function catalogSteps(recipe: FamilyRecipe): string[] {
+  const notes = recipe.notes.trim();
+  if (notes) {
+    const lines = notes
+      .split(/\n+/)
+      .map((line) => line.replace(/^\d+[\).\s-]+/, "").trim())
+      .filter(Boolean);
+    if (lines.length >= 2) return lines;
+  }
+  return [
+    "Find ingredienserne frem, og tjek hvad I allerede har i fryser og tørlager.",
+    notes ||
+      "Følg familiens egen fremgangsmåde, eller åbn linket til opskriften, hvis I har gemt et.",
+    "Tilbered retten til 4 personer, og smag til undervejs.",
+    "Server, når maden er gennemvarm og klar.",
+  ];
+}
+
 export function recipeToDish(recipe: FamilyRecipe): Dish {
   const freezerKeys = inferFreezerKeys(recipe.ingredients);
   return {
@@ -70,6 +89,10 @@ export function recipeToDish(recipe: FamilyRecipe): Dish {
     source: "catalog",
     favorite: recipe.favorite,
     prepMinutes: recipe.prepMinutes,
+    steps: catalogSteps(recipe),
+    notes: recipe.notes,
+    link: recipe.link,
+    recipeId: recipe.id,
   };
 }
 
@@ -99,7 +122,7 @@ export function inferDishTags(dish: Dish): string[] {
 }
 
 export function plannerDishes(recipes: FamilyRecipe[]): Dish[] {
-  return [...DISHES, ...recipes.map(recipeToDish)];
+  return [...DISHES.map(withBuiltinRecipeDetails), ...recipes.map(recipeToDish)];
 }
 
 export function dishMap(recipes: FamilyRecipe[]): Map<string, Dish> {

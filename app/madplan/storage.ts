@@ -1,7 +1,15 @@
 import { DEFAULT_BUSY_DAYS } from "./calendar";
 import { createDefaultState } from "./logic";
 import { DEFAULT_PANTRY } from "./pantry-defaults";
-import type { MadplanState, PantryShelf, WeekdayId } from "./types";
+import type {
+  EatenDayRecord,
+  EatenFreezerDecrement,
+  EatenRecords,
+  FreezerItem,
+  MadplanState,
+  PantryShelf,
+  WeekdayId,
+} from "./types";
 
 export const STORAGE_KEY = "raadtilpenge-madplan-v2";
 const CHANGE_EVENT = "raadtilpenge-madplan-change";
@@ -36,6 +44,65 @@ function asPantry(value: unknown): PantryShelf[] {
   return value as PantryShelf[];
 }
 
+function isFreezerItem(value: unknown): value is FreezerItem {
+  if (!value || typeof value !== "object") return false;
+  const item = value as FreezerItem;
+  return (
+    typeof item.id === "string" &&
+    typeof item.name === "string" &&
+    typeof item.qty === "number" &&
+    typeof item.unit === "string" &&
+    typeof item.freezerKey === "string" &&
+    typeof item.category === "string"
+  );
+}
+
+function asDecrement(value: unknown): EatenFreezerDecrement | null {
+  if (!value || typeof value !== "object") return null;
+  const decrement = value as EatenFreezerDecrement;
+  if (
+    (decrement.freezerId !== "1" && decrement.freezerId !== "2") ||
+    typeof decrement.drawerId !== "string" ||
+    typeof decrement.itemId !== "string" ||
+    typeof decrement.qty !== "number" ||
+    !isFreezerItem(decrement.item)
+  ) {
+    return null;
+  }
+  return {
+    freezerId: decrement.freezerId,
+    drawerId: decrement.drawerId,
+    itemId: decrement.itemId,
+    qty: decrement.qty,
+    item: decrement.item,
+  };
+}
+
+function asEatenRecord(value: unknown): EatenDayRecord | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as EatenDayRecord;
+  if (typeof record.dishId !== "string" || !Array.isArray(record.decrements)) {
+    return null;
+  }
+  return {
+    dishId: record.dishId,
+    wasLocked: Boolean(record.wasLocked),
+    decrements: record.decrements
+      .map(asDecrement)
+      .filter((entry): entry is EatenFreezerDecrement => Boolean(entry)),
+  };
+}
+
+function asEatenRecords(value: unknown): EatenRecords {
+  if (!value || typeof value !== "object") return {};
+  const records: EatenRecords = {};
+  for (const [day, record] of Object.entries(value as Record<string, unknown>)) {
+    const parsed = asEatenRecord(record);
+    if (parsed) records[day as WeekdayId] = parsed;
+  }
+  return records;
+}
+
 export function withDefaults(state: MadplanState): MadplanState {
   return {
     ...state,
@@ -43,6 +110,7 @@ export function withDefaults(state: MadplanState): MadplanState {
     emptyFreezerFirst: Boolean(state.emptyFreezerFirst),
     busyDays: asWeekdays(state.busyDays, DEFAULT_BUSY_DAYS),
     eatenDays: asWeekdays(state.eatenDays, []),
+    eatenRecords: asEatenRecords(state.eatenRecords),
     pantry: asPantry(state.pantry),
   };
 }

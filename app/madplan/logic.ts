@@ -19,6 +19,8 @@ import { DEFAULT_STORE_IDS, labelsForStores } from "./stores";
 import type {
   Dish,
   DishIngredient,
+  EatenFreezerDecrement,
+  EatenRecords,
   FamilyRecipe,
   FreezerItem,
   FreezerUnit,
@@ -96,6 +98,7 @@ export function createDefaultState(): MadplanState {
     recipes: [],
     busyDays: [...DEFAULT_BUSY_DAYS],
     eatenDays: [],
+    eatenRecords: {},
   };
   return applySuggestions(state, false);
 }
@@ -341,6 +344,54 @@ function pickSuggestedDish(
   return unused.find(usesFreezer) ?? unused[0];
 }
 
+function cloneFreezers(freezers: FreezerUnit[]): FreezerUnit[] {
+  return freezers.map((freezer) => ({
+    ...freezer,
+    drawers: freezer.drawers.map((drawer) => ({
+      ...drawer,
+      items: drawer.items.map((item) => ({ ...item })),
+    })),
+  }));
+}
+
+function restoreFreezerDecrements(
+  freezers: FreezerUnit[],
+  decrements: EatenFreezerDecrement[],
+): FreezerUnit[] {
+  const next = cloneFreezers(freezers);
+
+  for (const decrement of decrements) {
+    const restoreQty = decrement.qty > 0 ? decrement.qty : 1;
+    let restored = false;
+
+    for (const freezer of next) {
+      for (const drawer of freezer.drawers) {
+        const item = drawer.items.find((entry) => entry.id === decrement.itemId);
+        if (!item) continue;
+        item.qty += restoreQty;
+        restored = true;
+        break;
+      }
+      if (restored) break;
+    }
+    if (restored) continue;
+
+    const originalFreezer = next.find((freezer) => freezer.id === decrement.freezerId);
+    const originalDrawer = originalFreezer?.drawers.find(
+      (drawer) => drawer.id === decrement.drawerId,
+    );
+    const fallbackDrawer =
+      originalDrawer ?? originalFreezer?.drawers[0] ?? next[0]?.drawers[0];
+    if (!fallbackDrawer) continue;
+    fallbackDrawer.items.push({
+      ...decrement.item,
+      qty: restoreQty,
+    });
+  }
+
+  return next;
+}
+
 export function eatPlannedDish(
   state: MadplanState,
   dayId: WeekdayId,
@@ -351,6 +402,7 @@ export function eatPlannedDish(
   if (!dish) return state;
 
   const remainingKeys = [...dish.freezerKeys];
+  const decrements: EatenFreezerDecrement[] = [];
   const freezers = state.freezers.map((freezer) => ({
     ...freezer,
     drawers: freezer.drawers.map((drawer) => ({
@@ -360,6 +412,13 @@ export function eatPlannedDish(
           const index = remainingKeys.indexOf(item.freezerKey);
           if (index === -1 || item.qty <= 0) return item;
           remainingKeys.splice(index, 1);
+          decrements.push({
+            freezerId: freezer.id,
+            drawerId: drawer.id,
+            itemId: item.id,
+            qty: 1,
+            item: { ...item },
+          });
           return { ...item, qty: item.qty - 1 };
         })
         .filter((item) => item.qty > 0),
@@ -370,9 +429,40 @@ export function eatPlannedDish(
     ...state,
     freezers,
     eatenDays: [...(state.eatenDays ?? []), dayId],
+    eatenRecords: {
+      ...(state.eatenRecords ?? {}),
+      [dayId]: {
+        dishId: dish.id,
+        decrements,
+        wasLocked: state.lockedDays.includes(dayId),
+      },
+    },
     lockedDays: state.lockedDays.includes(dayId)
       ? state.lockedDays
       : [...state.lockedDays, dayId],
+  };
+}
+
+export function uneatPlannedDish(
+  state: MadplanState,
+  dayId: WeekdayId,
+): MadplanState {
+  if (!(state.eatenDays ?? []).includes(dayId)) return state;
+  const record = state.eatenRecords?.[dayId];
+  const eatenRecords: EatenRecords = { ...(state.eatenRecords ?? {}) };
+  delete eatenRecords[dayId];
+
+  return {
+    ...state,
+    freezers: record
+      ? restoreFreezerDecrements(state.freezers, record.decrements)
+      : state.freezers,
+    eatenDays: (state.eatenDays ?? []).filter((id) => id !== dayId),
+    eatenRecords,
+    lockedDays:
+      record && !record.wasLocked
+        ? state.lockedDays.filter((id) => id !== dayId)
+        : state.lockedDays,
   };
 }
 
