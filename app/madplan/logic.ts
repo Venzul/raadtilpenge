@@ -1,5 +1,5 @@
 import { DEFAULT_BUSY_DAYS } from "./calendar";
-import { cheapestDealForItem, storeGroupLabel } from "./cheapest-store";
+import { cheapestDealForItem } from "./cheapest-store";
 import { DEFAULT_FREEZERS } from "./freezer-defaults";
 import { DEFAULT_PANTRY } from "./pantry-defaults";
 import {
@@ -1184,104 +1184,42 @@ export function weekHealthExplanation(
   return { fishDays, vegetableDays, uniqueDishes, tip, reason };
 }
 
+function keepOfferStoreLabel(row: ShoppingRow): string | null {
+  if (row.cheapestStoreIds.length === 0) return null;
+  const label = labelsForStores(row.cheapestStoreIds).trim();
+  return label || null;
+}
+
 function shoppingListLine(row: ShoppingRow): string {
-  const deal = row.cheapestStoreLabel ? ` · ${row.cheapestStoreLabel}` : "";
-  const price = row.priceLabel ? ` · ${row.priceLabel}` : "";
-  return `☐ ${row.displayName} — ${row.amount}${deal}${price}`;
+  const name = (row.displayName || row.name).replace(/\s+/g, " ").trim();
+  if (!name) return "";
+  if (row.priceKind === "offer" && row.numericPrice !== null) {
+    const store = keepOfferStoreLabel(row);
+    const price = formatKr(row.numericPrice);
+    return store ? `${name} (${price} · ${store})` : `${name} (${price})`;
+  }
+  if (row.numericPrice !== null) {
+    return `${name} (${formatCaKr(row.numericPrice)})`;
+  }
+  return name;
 }
 
 export function shoppingListPlainText(
-  week: WeekPlan,
   rows: ShoppingRow[],
   totals: ReturnType<typeof shoppingTotals>,
-  health: HealthReport,
-  recipes: FamilyRecipe[] = [],
-  groupByStore = false,
-  planDays: unknown = DEFAULT_PLAN_DAYS,
 ): string {
-  const dishes = dishMap(recipes);
-  const lines = [
-    "Madplan og indkøb",
-    PLAN_HEADER,
-    "",
-    "Ugens retter:",
-  ];
-  for (const day of WEEKDAYS) {
-    if (!isActivePlanDay(day.id, planDays)) {
-      lines.push(`${day.label}: Fri / spiser ude`);
-      continue;
-    }
-    const dish = week[day.id] ? dishes.get(week[day.id] as string) : null;
-    lines.push(`${day.label}: ${dish?.title ?? "Ikke valgt"}`);
-  }
-  lines.push("", "Skal købes:");
   const toBuy = rows.filter((row) => !isFullyOnHand(row));
-  const recipeBuy = toBuy.filter((row) => !row.weeklyStaple && !row.extraPurchase);
+  const recipeBuy = toBuy.filter(
+    (row) => !row.weeklyStaple && !row.extraPurchase,
+  );
   const weeklyBuy = toBuy.filter((row) => row.weeklyStaple);
   const extraBuy = toBuy.filter((row) => row.extraPurchase);
-  if (toBuy.length === 0) lines.push("- Intet mangler");
-  if (recipeBuy.length > 0) {
-    lines.push("Skal købes til retter:");
-    if (groupByStore) {
-      const groups = new Map<string, ShoppingRow[]>();
-      for (const row of recipeBuy) {
-        const keys =
-          row.cheapestStoreIds.length > 0
-            ? row.cheapestStoreIds.map((id) => storeGroupLabel(id))
-            : [storeGroupLabel(null)];
-        for (const key of keys) {
-          const list = groups.get(key) ?? [];
-          list.push(row);
-          groups.set(key, list);
-        }
-      }
-      for (const [store, storeRows] of groups) {
-        lines.push("", `${store}:`);
-        for (const row of storeRows) {
-          lines.push(shoppingListLine(row));
-        }
-      }
-    } else {
-      for (const row of recipeBuy) {
-        lines.push(shoppingListLine(row));
-      }
-    }
-  }
-  if (weeklyBuy.length > 0) {
-    lines.push("", "Faste ugevarer:");
-    for (const row of weeklyBuy) {
-      lines.push(shoppingListLine(row));
-    }
-  }
-  if (extraBuy.length > 0) {
-    lines.push("", "Ekstra tilkøb:");
-    for (const row of extraBuy) {
-      lines.push(shoppingListLine(row));
-    }
-  }
-  lines.push("", "Har i fryseren:");
-  const frozen = rows.filter((row) => row.freezerNote === "Har i fryseren");
-  if (frozen.length === 0) lines.push("- Ingen frostvarer brugt");
-  for (const row of frozen) {
-    lines.push(`☑ ${row.displayName} — ${row.amount}`);
-  }
-  lines.push("", "Har på tørlager:");
-  const pantryRows = rows.filter((row) => row.freezerNote === "Har på tørlager");
-  if (pantryRows.length === 0) lines.push("- Ingen tørlagervarer brugt");
-  for (const row of pantryRows) {
-    lines.push(`☑ ${row.displayName} — ${row.amount}`);
-  }
-  lines.push(
-    "",
-    `Ca. pris for indkøb: ${formatCaKr(totals.buyTotal)}`,
-    `Heraf ${formatKr(totals.offerTotal)} på tilbud · ${formatCaKr(totals.estimateTotal)} estimeret`,
-    `Ca. sparet via fryser og tørlager: ${formatKr(totals.saved)}`,
-    `Sundhedsvurdering: ${health.score}/10 (${health.grade})`,
-  );
+  const lines = [...recipeBuy, ...weeklyBuy, ...extraBuy]
+    .map(shoppingListLine)
+    .filter((line) => line.length > 0);
+  lines.push(`I alt: ${formatCaKr(totals.buyTotal)}`);
   return lines.join("\n");
 }
-
-const PLAN_HEADER = "Mandag–søndag · 4 personer";
 
 export function parseRetterParam(
   value: string | null,

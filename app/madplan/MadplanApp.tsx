@@ -529,17 +529,7 @@ export default function MadplanApp() {
   }
 
   async function handleCopyList() {
-    const ok = await copyText(
-      shoppingListPlainText(
-        state.week,
-        rows,
-        totals,
-        health,
-        state.recipes,
-        listView === "store",
-        planDays,
-      ),
-    );
+    const ok = await copyText(shoppingListPlainText(rows, totals));
     if (ok) {
       setCopied("list");
       showToast("Indkøbslisten er kopieret.");
@@ -556,17 +546,7 @@ export default function MadplanApp() {
   }
 
   async function handleKeep() {
-    const ok = await copyText(
-      shoppingListPlainText(
-        state.week,
-        rows,
-        totals,
-        health,
-        state.recipes,
-        listView === "store",
-        planDays,
-      ),
-    );
+    const ok = await copyText(shoppingListPlainText(rows, totals));
     window.open("https://keep.google.com/", "_blank", "noopener,noreferrer");
     if (ok) {
       setCopied("keep");
