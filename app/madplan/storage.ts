@@ -8,6 +8,7 @@ import { DEFAULT_PANTRY } from "./pantry-defaults";
 import { isRecipeTag } from "./recipes";
 import { asExtraPurchases } from "./extra-purchases";
 import { asWeeklyStaples } from "./weekly-staples";
+import { asDayServingsMap, asShoppingGroupBy } from "./beta";
 import type {
   EatenDayRecord,
   EatenFreezerDecrement,
@@ -152,6 +153,10 @@ export function withDefaults(state: MadplanState): MadplanState {
     extraPurchases: asExtraPurchases(state.extraPurchases),
     planDays: clampPlanDays(state.planDays),
     omittedShoppingKeys: asOmittedShoppingKeys(state.omittedShoppingKeys),
+    betaMode: Boolean(state.betaMode),
+    doublePortionDays: asWeekdays(state.doublePortionDays, []),
+    dayServings: asDayServingsMap(state.dayServings),
+    shoppingGroupBy: asShoppingGroupBy(state.shoppingGroupBy),
   };
 }
 
