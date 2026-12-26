@@ -44,10 +44,15 @@ import { useMadplanState } from "./useMadplanState";
 function groupedBuyRows(rows: ReturnType<typeof buildShoppingRows>) {
   const groups = new Map<string, typeof rows>();
   for (const row of rows.filter((entry) => !isShoppingRowOnHand(entry))) {
-    const key = storeGroupLabel(row.cheapestStoreId);
-    const list = groups.get(key) ?? [];
-    list.push(row);
-    groups.set(key, list);
+    const keys =
+      row.cheapestStoreIds.length > 0
+        ? row.cheapestStoreIds.map((id) => storeGroupLabel(id))
+        : [storeGroupLabel(null)];
+    for (const key of keys) {
+      const list = groups.get(key) ?? [];
+      list.push(row);
+      groups.set(key, list);
+    }
   }
   return [...groups.entries()];
 }

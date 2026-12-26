@@ -178,6 +178,7 @@ export type ShoppingRow = {
   staple: boolean;
   cheapestStoreLabel: string;
   cheapestStoreId: StoreId | null;
+  cheapestStoreIds: StoreId[];
   otherStoreNote: string | null;
 };
 

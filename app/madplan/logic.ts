@@ -558,6 +558,7 @@ export function buildShoppingRows(
           staple: Boolean(ingredient.staple),
           cheapestStoreLabel: deal?.label ?? "",
           cheapestStoreId: deal?.storeId ?? null,
+          cheapestStoreIds: deal?.storeIds ?? [],
           otherStoreNote: deal?.otherStoreNote ?? null,
         });
         continue;
@@ -580,6 +581,7 @@ export function buildShoppingRows(
         const partialDeal = cheapestDealForItem(existing.name, storeIds);
         existing.cheapestStoreLabel = partialDeal.label;
         existing.cheapestStoreId = partialDeal.storeId;
+        existing.cheapestStoreIds = partialDeal.storeIds;
         existing.otherStoreNote = partialDeal.otherStoreNote;
       } else if (existing.inPantry !== inPantry && !existing.inFreezer) {
         existing.inPantry = false;
@@ -590,6 +592,7 @@ export function buildShoppingRows(
         const partialDeal = cheapestDealForItem(existing.name, storeIds);
         existing.cheapestStoreLabel = partialDeal.label;
         existing.cheapestStoreId = partialDeal.storeId;
+        existing.cheapestStoreIds = partialDeal.storeIds;
         existing.otherStoreNote = partialDeal.otherStoreNote;
       } else if (!inFreezer && !inPantry) {
         existing.numericPrice =
@@ -782,10 +785,15 @@ export function shoppingListPlainText(
   if (groupByStore) {
     const groups = new Map<string, ShoppingRow[]>();
     for (const row of toBuy) {
-      const key = storeGroupLabel(row.cheapestStoreId);
-      const list = groups.get(key) ?? [];
-      list.push(row);
-      groups.set(key, list);
+      const keys =
+        row.cheapestStoreIds.length > 0
+          ? row.cheapestStoreIds.map((id) => storeGroupLabel(id))
+          : [storeGroupLabel(null)];
+      for (const key of keys) {
+        const list = groups.get(key) ?? [];
+        list.push(row);
+        groups.set(key, list);
+      }
     }
     for (const [store, storeRows] of groups) {
       lines.push("", `${store}:`);
