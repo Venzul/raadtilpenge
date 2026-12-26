@@ -42,7 +42,27 @@ import type {
   WeekdayId,
   WeekPlan,
   WeeklyStaple,
+  ExtraPurchase,
 } from "./types";
+
+export const DEFAULT_PLAN_DAYS = 7;
+
+export function clampPlanDays(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(parsed)) return DEFAULT_PLAN_DAYS;
+  return Math.max(1, Math.min(7, Math.round(parsed)));
+}
+
+export function activeWeekdays(planDays: unknown = DEFAULT_PLAN_DAYS) {
+  return WEEKDAYS.slice(0, clampPlanDays(planDays));
+}
+
+export function isActivePlanDay(
+  dayId: WeekdayId,
+  planDays: unknown = DEFAULT_PLAN_DAYS,
+): boolean {
+  return activeWeekdays(planDays).some((day) => day.id === dayId);
+}
 
 export const WEEKDAYS: Array<{ id: WeekdayId; label: string }> = [
   { id: "mandag", label: "Mandag" },
@@ -154,8 +174,9 @@ export function suggestionSlotsNeeded(state: MadplanState): number {
     ...(state.lockedDays ?? []),
     ...(state.eatenDays ?? []),
   ]);
-  return WEEKDAYS.filter((day) => !(locked.has(day.id) && state.week[day.id]))
-    .length;
+  return activeWeekdays(state.planDays).filter(
+    (day) => !(locked.has(day.id) && state.week[day.id]),
+  ).length;
 }
 
 export const FREEZER_KEY_LABELS: Record<string, string> = {
@@ -206,6 +227,8 @@ export function createDefaultState(): MadplanState {
     eatenDays: [],
     eatenRecords: {},
     weeklyStaples: DEFAULT_WEEKLY_STAPLES.map((item) => ({ ...item })),
+    extraPurchases: [],
+    planDays: DEFAULT_PLAN_DAYS,
   };
   return applySuggestions(state, false);
 }
@@ -665,21 +688,22 @@ export function applySuggestions(
   const locked = new Set([...(state.lockedDays ?? []), ...(state.eatenDays ?? [])]);
   const busy = new Set(state.busyDays ?? []);
   const used = new Set(
-    WEEKDAYS.filter((day) => locked.has(day.id) && state.week[day.id]).map(
-      (day) => state.week[day.id] as string,
-    ),
+    activeWeekdays(state.planDays)
+      .filter((day) => locked.has(day.id) && state.week[day.id])
+      .map((day) => state.week[day.id] as string),
   );
   const remaining = remainingFreezer(state.freezers);
   const week = { ...state.week };
+  const days = activeWeekdays(state.planDays);
 
-  for (const day of WEEKDAYS) {
+  for (const day of days) {
     if (locked.has(day.id) && week[day.id]) {
       const lockedDish = week[day.id] ? dishes.get(week[day.id] as string) : null;
       if (lockedDish) consumeDish(remaining, lockedDish);
     }
   }
 
-  for (const day of WEEKDAYS) {
+  for (const day of days) {
     if (locked.has(day.id) && week[day.id]) continue;
     const next = pickSuggestedDish(
       ranked,
@@ -698,18 +722,43 @@ export function applySuggestions(
   return { ...state, week, suggestionSeed: seed };
 }
 
-export function selectedDishIds(week: WeekPlan): string[] {
-  return WEEKDAYS.map((day) => week[day.id]).filter(
-    (id): id is string => Boolean(id),
+export function fillEmptyPlanDays(state: MadplanState): MadplanState {
+  const occupied = activeWeekdays(state.planDays)
+    .filter((day) => Boolean(state.week[day.id]))
+    .map((day) => day.id);
+  const filled = applySuggestions(
+    {
+      ...state,
+      lockedDays: [...new Set([...(state.lockedDays ?? []), ...occupied])],
+    },
+    false,
   );
+  return { ...filled, lockedDays: state.lockedDays };
+}
+
+export function setPlanDays(state: MadplanState, planDays: number): MadplanState {
+  const nextDays = clampPlanDays(planDays);
+  const next = { ...state, planDays: nextDays };
+  if (nextDays <= clampPlanDays(state.planDays)) return next;
+  return fillEmptyPlanDays(next);
+}
+
+export function selectedDishIds(
+  week: WeekPlan,
+  planDays: unknown = DEFAULT_PLAN_DAYS,
+): string[] {
+  return activeWeekdays(planDays)
+    .map((day) => week[day.id])
+    .filter((id): id is string => Boolean(id));
 }
 
 export function selectedDishes(
   week: WeekPlan,
   recipes: FamilyRecipe[] = [],
+  planDays: unknown = DEFAULT_PLAN_DAYS,
 ): Dish[] {
   const dishes = dishMap(recipes);
-  return selectedDishIds(week)
+  return selectedDishIds(week, planDays)
     .map((id) => dishes.get(id))
     .filter((dish): dish is Dish => Boolean(dish));
 }
@@ -826,6 +875,7 @@ function emptyShoppingRow(
     priceKind: "estimate",
     staple: false,
     weeklyStaple: false,
+    extraPurchase: false,
     cheapestStoreLabel: "",
     cheapestStoreId: null,
     cheapestStoreIds: [],
@@ -841,12 +891,14 @@ export function buildShoppingRows(
   recipes: FamilyRecipe[] = [],
   pantry: PantryShelf[] = [],
   weeklyStaples: WeeklyStaple[] = [],
+  planDays: unknown = DEFAULT_PLAN_DAYS,
+  extraPurchases: ExtraPurchase[] = [],
 ): ShoppingRow[] {
   const remaining = remainingFreezer(freezers);
   const dishes = dishMap(recipes);
   const rows = new Map<string, ShoppingRow>();
 
-  for (const day of WEEKDAYS) {
+  for (const day of activeWeekdays(planDays)) {
     const dishId = week[day.id];
     if (!dishId) continue;
     const dish = dishes.get(dishId);
@@ -955,10 +1007,29 @@ export function buildShoppingRows(
     rows.set(row.id, row);
   }
 
+  for (const extra of extraPurchases) {
+    const quantity = Math.max(1, extra.quantity);
+    const row = emptyShoppingRow({
+      id: `extra:${extra.id}`,
+      name: extra.name,
+      amount: `${quantity} stk.`,
+      quantity,
+      dishIds: [],
+      dishTitles: ["Ekstra tilkøb"],
+      freezerNote: "Skal købes",
+      storeLabel: "Ekstra tilkøb",
+      staple: true,
+      extraPurchase: true,
+    });
+    priceBuyRow(row, storeIds, extra.customPrice);
+    rows.set(row.id, row);
+  }
+
   return [...rows.values()].sort((a, b) => {
     const aOnHand = isFullyOnHand(a);
     const bOnHand = isFullyOnHand(b);
     if (aOnHand !== bOnHand) return aOnHand ? 1 : -1;
+    if (a.extraPurchase !== b.extraPurchase) return a.extraPurchase ? 1 : -1;
     if (a.weeklyStaple !== b.weeklyStaple) return a.weeklyStaple ? 1 : -1;
     return a.name.localeCompare(b.name, "da");
   });
@@ -1126,6 +1197,7 @@ export function shoppingListPlainText(
   health: HealthReport,
   recipes: FamilyRecipe[] = [],
   groupByStore = false,
+  planDays: unknown = DEFAULT_PLAN_DAYS,
 ): string {
   const dishes = dishMap(recipes);
   const lines = [
@@ -1135,33 +1207,55 @@ export function shoppingListPlainText(
     "Ugens retter:",
   ];
   for (const day of WEEKDAYS) {
+    if (!isActivePlanDay(day.id, planDays)) {
+      lines.push(`${day.label}: Fri / spiser ude`);
+      continue;
+    }
     const dish = week[day.id] ? dishes.get(week[day.id] as string) : null;
     lines.push(`${day.label}: ${dish?.title ?? "Ikke valgt"}`);
   }
   lines.push("", "Skal købes:");
   const toBuy = rows.filter((row) => !isFullyOnHand(row));
+  const recipeBuy = toBuy.filter((row) => !row.weeklyStaple && !row.extraPurchase);
+  const weeklyBuy = toBuy.filter((row) => row.weeklyStaple);
+  const extraBuy = toBuy.filter((row) => row.extraPurchase);
   if (toBuy.length === 0) lines.push("- Intet mangler");
-  if (groupByStore) {
-    const groups = new Map<string, ShoppingRow[]>();
-    for (const row of toBuy) {
-      const keys =
-        row.cheapestStoreIds.length > 0
-          ? row.cheapestStoreIds.map((id) => storeGroupLabel(id))
-          : [storeGroupLabel(null)];
-      for (const key of keys) {
-        const list = groups.get(key) ?? [];
-        list.push(row);
-        groups.set(key, list);
+  if (recipeBuy.length > 0) {
+    lines.push("Skal købes til retter:");
+    if (groupByStore) {
+      const groups = new Map<string, ShoppingRow[]>();
+      for (const row of recipeBuy) {
+        const keys =
+          row.cheapestStoreIds.length > 0
+            ? row.cheapestStoreIds.map((id) => storeGroupLabel(id))
+            : [storeGroupLabel(null)];
+        for (const key of keys) {
+          const list = groups.get(key) ?? [];
+          list.push(row);
+          groups.set(key, list);
+        }
       }
-    }
-    for (const [store, storeRows] of groups) {
-      lines.push("", `${store}:`);
-      for (const row of storeRows) {
+      for (const [store, storeRows] of groups) {
+        lines.push("", `${store}:`);
+        for (const row of storeRows) {
+          lines.push(shoppingListLine(row));
+        }
+      }
+    } else {
+      for (const row of recipeBuy) {
         lines.push(shoppingListLine(row));
       }
     }
-  } else {
-    for (const row of toBuy) {
+  }
+  if (weeklyBuy.length > 0) {
+    lines.push("", "Faste ugevarer:");
+    for (const row of weeklyBuy) {
+      lines.push(shoppingListLine(row));
+    }
+  }
+  if (extraBuy.length > 0) {
+    lines.push("", "Ekstra tilkøb:");
+    for (const row of extraBuy) {
       lines.push(shoppingListLine(row));
     }
   }
