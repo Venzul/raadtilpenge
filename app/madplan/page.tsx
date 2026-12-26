@@ -5,7 +5,7 @@ import MadplanApp from "./MadplanApp";
 export const metadata: Metadata = {
   title: "Madplan",
   description:
-    "Vælg butikker, ret fryseren, gem familieopskrifter og planlæg ugens aftensmad.",
+    "Vælg butikker, ret fryser og tørlager, gem familieopskrifter og planlæg ugens aftensmad.",
   robots: {
     index: false,
     follow: false,

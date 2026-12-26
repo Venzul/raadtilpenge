@@ -1,5 +1,11 @@
 import { DEFAULT_BUSY_DAYS } from "./calendar";
+import { cheapestDealForItem, storeGroupLabel } from "./cheapest-store";
 import { DEFAULT_FREEZERS } from "./freezer-defaults";
+import { DEFAULT_PANTRY } from "./pantry-defaults";
+import {
+  dishPantryMatchCount,
+  ingredientPantryCoverage,
+} from "./pantry";
 import { dishMap, inferDishTags, plannerDishes, tasteScore } from "./recipes";
 import { DEFAULT_STORE_IDS, labelsForStores } from "./stores";
 import type {
@@ -9,6 +15,7 @@ import type {
   FreezerUnit,
   HealthReport,
   MadplanState,
+  PantryShelf,
   ShoppingRow,
   StoreId,
   WeekdayId,
@@ -71,6 +78,7 @@ export function createDefaultState(): MadplanState {
     version: 2,
     storeIds: [...DEFAULT_STORE_IDS],
     freezers: structuredClone(DEFAULT_FREEZERS),
+    pantry: structuredClone(DEFAULT_PANTRY),
     week: { ...EMPTY_WEEK },
     lockedDays: [],
     suggestionSeed: 0,
@@ -141,6 +149,7 @@ export function dishFreezerMatch(
   dish: Dish,
   freezers: FreezerUnit[],
   remaining = remainingFreezer(freezers),
+  pantry: PantryShelf[] = [],
 ): DishFreezerMatch {
   const matchedKeys: string[] = [];
   let availableQty = 0;
@@ -156,7 +165,9 @@ export function dishFreezerMatch(
   for (const ingredient of dish.ingredients) {
     const keys = ingredient.freezerKeys ?? [];
     const covered = keys.some((key) => (remaining.get(key) ?? 0) > 0);
-    if (!covered) missingStoreItems += 1;
+    const pantryCovered =
+      ingredientPantryCoverage(ingredient.name, pantry) === "full";
+    if (!covered && !pantryCovered) missingStoreItems += 1;
   }
 
   const requiredCount = dish.freezerKeys.length;
@@ -184,8 +195,13 @@ function dishScore(
   storeIds: StoreId[],
   recipes: FamilyRecipe[],
   emptyFreezerFirst = false,
+  pantry: PantryShelf[] = [],
 ): number {
-  const match = dishFreezerMatch(dish, freezers);
+  const match = dishFreezerMatch(dish, freezers, remainingFreezer(freezers), pantry);
+  const pantryHits = dishPantryMatchCount(
+    dish.ingredients.map((ingredient) => ingredient.name),
+    pantry,
+  );
   const offerHits = dish.offerStoreIds.filter((id) => storeIds.includes(id)).length;
   const catalogBoost = dish.source === "catalog" ? (dish.favorite ? 18 : 10) : 0;
   if (emptyFreezerFirst) {
@@ -199,6 +215,7 @@ function dishScore(
       match.coverage * 90 +
       match.matchedCount * 45 +
       match.availableQty * 8 +
+      pantryHits * 10 +
       (match.requiredCount > 0 && match.coverage === 1 ? 25 : 0) -
       match.missingStoreItems * 16 +
       catalogFreezerBoost +
@@ -208,6 +225,7 @@ function dishScore(
   }
   return (
     match.matchedCount * 12 +
+    pantryHits * 6 +
     offerHits * 4 +
     dish.health.vegetables / 10 +
     tasteScore(dish, recipes) * 3 +
@@ -227,11 +245,12 @@ export function rankedDishes(
   seed = 0,
   recipes: FamilyRecipe[] = [],
   emptyFreezerFirst = false,
+  pantry: PantryShelf[] = [],
 ): Dish[] {
   const ranked = [...plannerDishes(recipes)].sort((a, b) => {
     const scoreDiff =
-      dishScore(b, freezers, storeIds, recipes, emptyFreezerFirst) -
-      dishScore(a, freezers, storeIds, recipes, emptyFreezerFirst);
+      dishScore(b, freezers, storeIds, recipes, emptyFreezerFirst, pantry) -
+      dishScore(a, freezers, storeIds, recipes, emptyFreezerFirst, pantry);
     if (scoreDiff !== 0) return scoreDiff;
     return a.title.localeCompare(b.title, "da");
   });
@@ -359,6 +378,7 @@ export function applySuggestions(
     seed,
     state.recipes,
     state.emptyFreezerFirst,
+    state.pantry ?? [],
   );
   const dishes = dishMap(state.recipes);
   const locked = new Set([...(state.lockedDays ?? []), ...(state.eatenDays ?? [])]);
@@ -413,11 +433,28 @@ export function selectedDishes(
     .filter((dish): dish is Dish => Boolean(dish));
 }
 
+function isFullyOnHand(row: ShoppingRow): boolean {
+  return (
+    row.freezerNote === "Har i fryseren" || row.freezerNote === "Har på tørlager"
+  );
+}
+
+function shoppingNote(
+  inFreezer: boolean,
+  pantryCoverage: "full" | "partial" | "none",
+): string {
+  if (inFreezer) return "Har i fryseren";
+  if (pantryCoverage === "full") return "Har på tørlager";
+  if (pantryCoverage === "partial") return "Delvist på tørlager";
+  return "Skal købes";
+}
+
 export function buildShoppingRows(
   week: WeekPlan,
   freezers: FreezerUnit[],
   storeIds: StoreId[],
   recipes: FamilyRecipe[] = [],
+  pantry: PantryShelf[] = [],
 ): ShoppingRow[] {
   const remaining = remainingFreezer(freezers);
   const dishes = dishMap(recipes);
@@ -445,6 +482,15 @@ export function buildShoppingRows(
           }
         }
       }
+      const pantryCoverage = inFreezer
+        ? "none"
+        : ingredientPantryCoverage(ingredient.name, pantry);
+      const inPantry = pantryCoverage === "full";
+      const note = shoppingNote(inFreezer, pantryCoverage);
+      const onHand = inFreezer || inPantry;
+      const deal = onHand
+        ? null
+        : cheapestDealForItem(ingredient.name, storeIds);
 
       const selectedOfferStores = (ingredient.storeIds ?? []).filter((id) =>
         storeIds.includes(id),
@@ -457,7 +503,8 @@ export function buildShoppingRows(
           dishIds: [dish.id],
           dishTitles: [dish.title],
           inFreezer,
-          freezerNote: inFreezer ? "Har i fryseren" : "Skal købes",
+          inPantry,
+          freezerNote: note,
           storeLabel:
             selectedOfferStores.length > 0
               ? labelsForStores(selectedOfferStores)
@@ -466,9 +513,14 @@ export function buildShoppingRows(
                 : "Valgte butikker",
           priceLabel: inFreezer
             ? "Har i fryseren"
-            : (ingredient.offerPrice ?? (ingredient.staple ? "Basisvare" : "Ca. pris")),
-          numericPrice: inFreezer ? 0 : (ingredient.numericPrice ?? null),
+            : inPantry
+              ? "Har på tørlager"
+              : (ingredient.offerPrice ?? (ingredient.staple ? "Basisvare" : "Ca. pris")),
+          numericPrice: onHand ? 0 : (ingredient.numericPrice ?? null),
           staple: Boolean(ingredient.staple),
+          cheapestStoreLabel: deal?.label ?? "",
+          cheapestStoreId: deal?.storeId ?? null,
+          otherStoreNote: deal?.otherStoreNote ?? null,
         });
         continue;
       }
@@ -482,11 +534,26 @@ export function buildShoppingRows(
       }
       if (existing.inFreezer !== inFreezer) {
         existing.inFreezer = false;
+        existing.inPantry = false;
         existing.freezerNote = "Delvist i fryseren";
         existing.priceLabel = "Delvist i fryseren";
         existing.numericPrice =
           (existing.numericPrice ?? 0) + (ingredient.numericPrice ?? 0);
-      } else if (!inFreezer) {
+        const partialDeal = cheapestDealForItem(existing.name, storeIds);
+        existing.cheapestStoreLabel = partialDeal.label;
+        existing.cheapestStoreId = partialDeal.storeId;
+        existing.otherStoreNote = partialDeal.otherStoreNote;
+      } else if (existing.inPantry !== inPantry && !existing.inFreezer) {
+        existing.inPantry = false;
+        existing.freezerNote = "Delvist på tørlager";
+        existing.priceLabel = "Delvist på tørlager";
+        existing.numericPrice =
+          (existing.numericPrice ?? 0) + (ingredient.numericPrice ?? 0);
+        const partialDeal = cheapestDealForItem(existing.name, storeIds);
+        existing.cheapestStoreLabel = partialDeal.label;
+        existing.cheapestStoreId = partialDeal.storeId;
+        existing.otherStoreNote = partialDeal.otherStoreNote;
+      } else if (!inFreezer && !inPantry) {
         existing.numericPrice =
           (existing.numericPrice ?? 0) + (ingredient.numericPrice ?? 0);
       }
@@ -494,22 +561,39 @@ export function buildShoppingRows(
   }
 
   return [...rows.values()].sort((a, b) => {
-    if (a.inFreezer !== b.inFreezer) return a.inFreezer ? 1 : -1;
+    const aOnHand = isFullyOnHand(a);
+    const bOnHand = isFullyOnHand(b);
+    if (aOnHand !== bOnHand) return aOnHand ? 1 : -1;
     return a.name.localeCompare(b.name, "da");
   });
 }
 
 export function shoppingTotals(rows: ShoppingRow[]) {
-  const toBuy = rows.filter((row) => row.freezerNote !== "Har i fryseren");
+  const toBuy = rows.filter((row) => !isFullyOnHand(row));
   const fromFreezer = rows.filter((row) => row.freezerNote === "Har i fryseren");
+  const fromPantry = rows.filter((row) => row.freezerNote === "Har på tørlager");
   const buyTotal = toBuy.reduce((sum, row) => sum + (row.numericPrice ?? 0), 0);
-  const saved = fromFreezer.reduce((sum, row) => sum + (row.numericPrice || 28), 0);
+  const savedFreezer = fromFreezer.reduce(
+    (sum, row) => sum + (row.numericPrice || 28),
+    0,
+  );
+  const savedPantry = fromPantry.reduce(
+    (sum, row) => sum + (row.numericPrice || 18),
+    0,
+  );
   return {
     buyCount: toBuy.length,
     freezerCount: fromFreezer.length,
+    pantryCount: fromPantry.length,
     buyTotal,
-    saved,
+    saved: savedFreezer + savedPantry,
+    savedFreezer,
+    savedPantry,
   };
+}
+
+export function isShoppingRowOnHand(row: ShoppingRow): boolean {
+  return isFullyOnHand(row);
 }
 
 function average(values: number[]): number {
@@ -564,6 +648,7 @@ export function shoppingListPlainText(
   totals: ReturnType<typeof shoppingTotals>,
   health: HealthReport,
   recipes: FamilyRecipe[] = [],
+  groupByStore = false,
 ): string {
   const dishes = dishMap(recipes);
   const lines = [
@@ -577,10 +662,32 @@ export function shoppingListPlainText(
     lines.push(`${day.label}: ${dish?.title ?? "Ikke valgt"}`);
   }
   lines.push("", "Skal købes:");
-  const toBuy = rows.filter((row) => row.freezerNote !== "Har i fryseren");
+  const toBuy = rows.filter((row) => !isFullyOnHand(row));
   if (toBuy.length === 0) lines.push("- Intet mangler");
-  for (const row of toBuy) {
-    lines.push(`☐ ${row.name} — ${row.amount}`);
+  if (groupByStore) {
+    const groups = new Map<string, ShoppingRow[]>();
+    for (const row of toBuy) {
+      const key = storeGroupLabel(row.cheapestStoreId);
+      const list = groups.get(key) ?? [];
+      list.push(row);
+      groups.set(key, list);
+    }
+    for (const [store, storeRows] of groups) {
+      lines.push("", `${store}:`);
+      for (const row of storeRows) {
+        const deal = row.cheapestStoreLabel
+          ? ` · ${row.cheapestStoreLabel}`
+          : "";
+        lines.push(`☐ ${row.name} — ${row.amount}${deal}`);
+      }
+    }
+  } else {
+    for (const row of toBuy) {
+      const deal = row.cheapestStoreLabel
+        ? ` · ${row.cheapestStoreLabel}`
+        : "";
+      lines.push(`☐ ${row.name} — ${row.amount}${deal}`);
+    }
   }
   lines.push("", "Har i fryseren:");
   const frozen = rows.filter((row) => row.freezerNote === "Har i fryseren");
@@ -588,10 +695,16 @@ export function shoppingListPlainText(
   for (const row of frozen) {
     lines.push(`☑ ${row.name} — ${row.amount}`);
   }
+  lines.push("", "Har på tørlager:");
+  const pantryRows = rows.filter((row) => row.freezerNote === "Har på tørlager");
+  if (pantryRows.length === 0) lines.push("- Ingen tørlagervarer brugt");
+  for (const row of pantryRows) {
+    lines.push(`☑ ${row.name} — ${row.amount}`);
+  }
   lines.push(
     "",
     `Ca. pris for indkøb: ${formatKr(totals.buyTotal)}`,
-    `Ca. sparet via fryser: ${formatKr(totals.saved)}`,
+    `Ca. sparet via fryser og tørlager: ${formatKr(totals.saved)}`,
     `Sundhedsvurdering: ${health.score}/10 (${health.grade})`,
   );
   return lines.join("\n");

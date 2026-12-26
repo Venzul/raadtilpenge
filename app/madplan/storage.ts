@@ -1,6 +1,7 @@
 import { DEFAULT_BUSY_DAYS } from "./calendar";
 import { createDefaultState } from "./logic";
-import type { MadplanState, WeekdayId } from "./types";
+import { DEFAULT_PANTRY } from "./pantry-defaults";
+import type { MadplanState, PantryShelf, WeekdayId } from "./types";
 
 export const STORAGE_KEY = "raadtilpenge-madplan-v2";
 const CHANGE_EVENT = "raadtilpenge-madplan-change";
@@ -28,6 +29,13 @@ function asWeekdays(value: unknown, fallback: WeekdayId[]): WeekdayId[] {
   return value.filter((entry): entry is WeekdayId => typeof entry === "string") as WeekdayId[];
 }
 
+function asPantry(value: unknown): PantryShelf[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    return structuredClone(DEFAULT_PANTRY);
+  }
+  return value as PantryShelf[];
+}
+
 export function withDefaults(state: MadplanState): MadplanState {
   return {
     ...state,
@@ -35,6 +43,7 @@ export function withDefaults(state: MadplanState): MadplanState {
     emptyFreezerFirst: Boolean(state.emptyFreezerFirst),
     busyDays: asWeekdays(state.busyDays, DEFAULT_BUSY_DAYS),
     eatenDays: asWeekdays(state.eatenDays, []),
+    pantry: asPantry(state.pantry),
   };
 }
 

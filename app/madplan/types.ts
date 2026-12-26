@@ -106,6 +106,21 @@ export type FreezerUnit = {
   drawers: FreezerDrawer[];
 };
 
+export type PantryItem = {
+  id: string;
+  name: string;
+  qty: number;
+  unit: string;
+  pantryKey: string;
+  category: string;
+};
+
+export type PantryShelf = {
+  id: string;
+  name: string;
+  items: PantryItem[];
+};
+
 export type WeekdayId =
   | "mandag"
   | "tirsdag"
@@ -121,6 +136,7 @@ export type MadplanState = {
   version: 2;
   storeIds: StoreId[];
   freezers: FreezerUnit[];
+  pantry: PantryShelf[];
   week: WeekPlan;
   lockedDays: WeekdayId[];
   suggestionSeed: number;
@@ -143,11 +159,15 @@ export type ShoppingRow = {
   dishIds: string[];
   dishTitles: string[];
   inFreezer: boolean;
+  inPantry: boolean;
   freezerNote: string | null;
   storeLabel: string;
   priceLabel: string;
   numericPrice: number | null;
   staple: boolean;
+  cheapestStoreLabel: string;
+  cheapestStoreId: StoreId | null;
+  otherStoreNote: string | null;
 };
 
 export type HealthReport = {

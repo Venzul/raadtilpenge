@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { busyNoteForDay } from "./calendar";
 import FreezerBoard from "./FreezerBoard";
+import PantryBoard from "./PantryBoard";
 import MadplanNav from "./MadplanNav";
 import SyncStatusBadge from "./SyncStatusBadge";
 import {
@@ -19,6 +20,7 @@ import {
   healthForDishes,
   isQuickDish,
   parseRetterParam,
+  isShoppingRowOnHand,
   rankedDishes,
   retterQuery,
   selectedDishes,
@@ -26,12 +28,71 @@ import {
   shoppingTotals,
   weekFromDishIds,
 } from "./logic";
+import { storeGroupLabel } from "./cheapest-store";
 import { dishMap, suggestionReason } from "./recipes";
 import { OFFERS_VALID, PLAN_PERIOD, PLAN_SERVINGS, VERIFIED_OFFERS } from "./offers";
 import { downloadJson, parseState, saveMadplan } from "./storage";
 import { DEFAULT_STORE_IDS, STORES } from "./stores";
 import type { MadplanState, StoreId, WeekdayId } from "./types";
 import { useMadplanState } from "./useMadplanState";
+
+function groupedBuyRows(rows: ReturnType<typeof buildShoppingRows>) {
+  const groups = new Map<string, typeof rows>();
+  for (const row of rows.filter((entry) => !isShoppingRowOnHand(entry))) {
+    const key = storeGroupLabel(row.cheapestStoreId);
+    const list = groups.get(key) ?? [];
+    list.push(row);
+    groups.set(key, list);
+  }
+  return [...groups.entries()];
+}
+
+function ShoppingListItem({
+  row,
+}: {
+  row: ReturnType<typeof buildShoppingRows>[number];
+}) {
+  const onHand = isShoppingRowOnHand(row);
+  return (
+    <li className="px-3 py-3 sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-medium text-zinc-900">{row.name}</p>
+        <span
+          className={`rounded-full px-2 py-1 text-xs font-semibold ${
+            row.freezerNote === "Har i fryseren"
+              ? "bg-sky-100 text-sky-900"
+              : row.freezerNote === "Har på tørlager"
+                ? "bg-amber-100 text-amber-950"
+                : row.freezerNote === "Delvist i fryseren" ||
+                    row.freezerNote === "Delvist på tørlager"
+                  ? "bg-violet-100 text-violet-900"
+                  : "bg-amber-100 text-amber-900"
+          }`}
+        >
+          {row.freezerNote}
+        </span>
+      </div>
+      <p className="mt-1 text-sm text-zinc-600">{row.amount}</p>
+      {!onHand && row.cheapestStoreLabel ? (
+        <p className="mt-1 text-sm font-medium text-emerald-800">
+          {row.cheapestStoreLabel}
+        </p>
+      ) : null}
+      {!onHand && row.otherStoreNote ? (
+        <p className="mt-0.5 text-xs text-zinc-500">{row.otherStoreNote}</p>
+      ) : null}
+      <p className="mt-1 text-xs text-zinc-500">
+        {[
+          row.dishTitles.join(" · "),
+          row.storeLabel,
+          row.priceLabel !== row.storeLabel ? row.priceLabel : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+    </li>
+  );
+}
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -69,6 +130,7 @@ export default function MadplanApp() {
   const [undoState, setUndoState] = useState<MadplanState | null>(null);
   const [copied, setCopied] = useState<"list" | "link" | "keep" | null>(null);
   const [storesOpen, setStoresOpen] = useState(false);
+  const [listView, setListView] = useState<"all" | "store">("all");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const dishes = selectedDishes(state.week, state.recipes);
@@ -79,8 +141,9 @@ export default function MadplanApp() {
         state.freezers,
         state.storeIds,
         state.recipes,
+        state.pantry,
       ),
-    [state.week, state.freezers, state.storeIds, state.recipes],
+    [state.week, state.freezers, state.storeIds, state.recipes, state.pantry],
   );
   const totals = useMemo(() => shoppingTotals(rows), [rows]);
   const health = useMemo(() => healthForDishes(dishes), [dishes]);
@@ -93,6 +156,7 @@ export default function MadplanApp() {
     state.suggestionSeed,
     state.recipes,
     state.emptyFreezerFirst,
+    state.pantry,
   ).filter((dish) => !dishes.some((selected) => selected.id === dish.id));
   const selectedStoreLabels = STORES.filter((store) =>
     state.storeIds.includes(store.id),
@@ -152,6 +216,11 @@ export default function MadplanApp() {
     persist(next.autoRefresh ? applySuggestions(next, false) : next);
   }
 
+  function updatePantry(pantry: MadplanState["pantry"]) {
+    const next = { ...state, pantry };
+    persist(next.autoRefresh ? applySuggestions(next, false) : next);
+  }
+
   function setDayDish(dayId: WeekdayId, dishId: string | null) {
     persist({
       ...state,
@@ -173,7 +242,14 @@ export default function MadplanApp() {
 
   async function handleCopyList() {
     const ok = await copyText(
-      shoppingListPlainText(state.week, rows, totals, health, state.recipes),
+      shoppingListPlainText(
+        state.week,
+        rows,
+        totals,
+        health,
+        state.recipes,
+        listView === "store",
+      ),
     );
     if (ok) {
       setCopied("list");
@@ -192,7 +268,14 @@ export default function MadplanApp() {
 
   async function handleKeep() {
     const ok = await copyText(
-      shoppingListPlainText(state.week, rows, totals, health, state.recipes),
+      shoppingListPlainText(
+        state.week,
+        rows,
+        totals,
+        health,
+        state.recipes,
+        listView === "store",
+      ),
     );
     window.open("https://keep.google.com/", "_blank", "noopener,noreferrer");
     if (ok) {
@@ -352,7 +435,7 @@ export default function MadplanApp() {
               persist({ ...state, autoRefresh: event.target.checked }, false)
             }
           />
-          Opdater forslag automatisk, når fryser eller butikker ændres
+          Opdater forslag automatisk, når fryser, tørlager eller butikker ændres
         </label>
 
         <div className="grid gap-3 md:grid-cols-2">
@@ -407,6 +490,7 @@ export default function MadplanApp() {
                     0,
                     state.recipes,
                     state.emptyFreezerFirst,
+                    state.pantry,
                   ).map((option) => (
                     <option key={option.id} value={option.id}>
                       {option.title}
@@ -513,7 +597,8 @@ export default function MadplanApp() {
           <div>
             <h2 className="text-lg font-semibold text-zinc-900">Indkøbsliste</h2>
             <p className="mt-1 text-sm text-zinc-600">
-              Varer fra fryseren er markeret, så I kun køber det, der mangler.
+              Varer fra fryseren og tørlageret er markeret, så I kun køber det,
+              der mangler.
             </p>
           </div>
           <button
@@ -532,8 +617,9 @@ export default function MadplanApp() {
               {formatKr(totals.buyTotal)}
             </p>
             <p className="mt-1 text-sm text-zinc-600">
-              {formatKr(totals.saved)} sparet via fryseren ({totals.freezerCount}{" "}
-              varer).
+              {formatKr(totals.saved)} sparet via fryser og tørlager (
+              {totals.freezerCount} frostvarer, {totals.pantryCount}{" "}
+              tørlagervarer).
             </p>
           </div>
           <div className="rounded-xl border border-zinc-200 bg-white p-4">
@@ -545,36 +631,65 @@ export default function MadplanApp() {
           </div>
         </div>
 
-        <ul className="mt-3 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white">
-          {rows.map((row) => (
-            <li key={row.name} className="px-3 py-3 sm:px-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium text-zinc-900">{row.name}</p>
-                <span
-                  className={`rounded-full px-2 py-1 text-xs font-semibold ${
-                    row.freezerNote === "Har i fryseren"
-                      ? "bg-sky-100 text-sky-900"
-                      : row.freezerNote === "Delvist i fryseren"
-                        ? "bg-violet-100 text-violet-900"
-                        : "bg-amber-100 text-amber-900"
-                  }`}
-                >
-                  {row.freezerNote}
-                </span>
-              </div>
-              <p className="mt-1 text-sm text-zinc-600">{row.amount}</p>
-              <p className="mt-1 text-xs text-zinc-500">
-                {[
-                  row.dishTitles.join(" · "),
-                  row.storeLabel,
-                  row.priceLabel !== row.storeLabel ? row.priceLabel : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </li>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(
+            [
+              ["all", "Samlet liste"],
+              ["store", "Pr. billigste butik"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setListView(id)}
+              className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium ${
+                listView === id
+                  ? "bg-zinc-900 text-white"
+                  : "border border-zinc-300 bg-white text-zinc-800"
+              }`}
+            >
+              {label}
+            </button>
           ))}
-        </ul>
+        </div>
+
+        {listView === "store" ? (
+          <div className="mt-3 space-y-3">
+            {groupedBuyRows(rows).map(([store, storeRows]) => (
+              <div
+                key={store}
+                className="overflow-hidden rounded-xl border border-zinc-200 bg-white"
+              >
+                <p className="border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-900">
+                  {store}
+                </p>
+                <ul className="divide-y divide-zinc-200">
+                  {storeRows.map((row) => (
+                    <ShoppingListItem key={row.name} row={row} />
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {rows.filter(isShoppingRowOnHand).length > 0 ? (
+              <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+                <p className="border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-900">
+                  Allerede hjemme
+                </p>
+                <ul className="divide-y divide-zinc-200">
+                  {rows.filter(isShoppingRowOnHand).map((row) => (
+                    <ShoppingListItem key={row.name} row={row} />
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <ul className="mt-3 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+            {rows.map((row) => (
+              <ShoppingListItem key={row.name} row={row} />
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="mt-8 rounded-xl border border-zinc-200 bg-white px-4 py-3">
@@ -618,6 +733,7 @@ export default function MadplanApp() {
       </section>
 
       <FreezerBoard freezers={state.freezers} onChange={updateFreezers} />
+      <PantryBoard pantry={state.pantry} onChange={updatePantry} />
 
       <div className="mt-6 flex flex-wrap gap-2">
         <button
