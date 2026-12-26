@@ -27,7 +27,11 @@ export default function SiteHeader() {
     router.refresh();
   }
 
-  if (pathname === "/Marleen" || pathname === "/marleen") {
+  if (
+    pathname === "/Marleen" ||
+    pathname === "/marleen" ||
+    pathname === "/madplan"
+  ) {
     return null;
   }
 

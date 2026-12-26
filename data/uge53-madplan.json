@@ -1,0 +1,127 @@
+{
+  "title": "Madplan uge 53 – vælg retter",
+  "period": "Mandag 28. dec – søndag 3. jan",
+  "servings": "4 personer",
+  "offersValid": "26.–31. dec 2026",
+  "defaultSelectedIds": [1, 2, 3, 4, 7],
+  "dishes": [
+    {
+      "id": 1,
+      "title": "Hjemmelavede burgere med ovnfritter",
+      "offerSummary": "Hakket oksekød 39 kr (Netto) / 105 kr for 1 kg (Nemlig) · Burgerboller 9 kr & øko pommes frites 12 kr (Rema 1000)",
+      "stores": "Rema 1000, Netto / Nemlig",
+      "ingredients": [
+        { "name": "Hakket oksekød", "amount": "400–500 g", "store": "Netto / Nemlig", "offerPrice": "39 kr (Netto 350–400 g)", "numericOffer": 39 },
+        { "name": "REMA 1000 burgerboller", "amount": "1 pk.", "store": "Rema 1000", "offerPrice": "9 kr", "numericOffer": 9 },
+        { "name": "Gram Slot øko pommes frites", "amount": "600 g", "store": "Rema 1000", "offerPrice": "12 kr", "numericOffer": 12 },
+        { "name": "Cherry blommetomater", "amount": "250 g", "store": "Rema 1000", "offerPrice": "10 kr", "numericOffer": 10 },
+        { "name": "Salat, agurk, rødløg og cheddar/ost", "amount": "Til 4 pers." }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Ovnbagt laks med små kartofler og creme fraiche",
+      "offerSummary": "Fersk norsk laksefilet 600 g til 79 kr (Rema 1000 / Netto / Kvickly) · Babykartofler 15 kr (Netto) · Creme fraiche 10 kr",
+      "stores": "Rema 1000 / Netto",
+      "ingredients": [
+        { "name": "Fersk norsk laksefilet", "amount": "600 g", "store": "Rema 1000 / Netto", "offerPrice": "79 kr", "numericOffer": 79 },
+        { "name": "Salling Princip babykartofler", "amount": "700 g", "store": "Netto", "offerPrice": "15 kr", "numericOffer": 15 },
+        { "name": "Fraiche 9% eller creme fraiche 18%", "amount": "500 g", "store": "Rema 1000 / Netto", "offerPrice": "10 kr", "numericOffer": 10 },
+        { "name": "Citron, frisk dild og broccoli/gulerødder", "amount": "Til 4 pers." }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Cremet kylling i karry med ris",
+      "offerSummary": "Dansk kyllingebrystfilet 400–700 g til 35 kr (Netto) eller Rose 1–2 kg til 75 kr (SuperBrugsen) · Fløde 15 kr (Netto)",
+      "stores": "Netto / SuperBrugsen",
+      "ingredients": [
+        { "name": "Dansk kyllingebrystfilet", "amount": "400–700 g", "store": "Netto", "offerPrice": "35 kr", "numericOffer": 35 },
+        { "name": "Fløde", "amount": "250 g", "store": "Netto", "offerPrice": "15 kr", "numericOffer": 15 },
+        { "name": "Ris, løg, æbler, gulerødder og karry", "amount": "Til 4 pers." }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Spaghetti bolognese",
+      "offerSummary": "Hakket oksekød 4–7% 1 kg til 105 kr (Nemlig) eller 350–400 g til 39 kr (Netto) · Cherrytomater 10 kr (Rema 1000)",
+      "stores": "Nemlig / Netto, Rema 1000",
+      "ingredients": [
+        { "name": "Hakket oksekød", "amount": "500 g (eller 1 kg med rest til fryser)", "store": "Nemlig / Netto", "offerPrice": "105 kr / 1 kg (Nemlig)", "numericOffer": 53 },
+        { "name": "Cherry blommetomater", "amount": "250 g", "store": "Rema 1000", "offerPrice": "10 kr", "numericOffer": 10 },
+        { "name": "Spaghetti, hakkede tomater, løg, hvidløg, gulerødder og parmesan", "amount": "Til 4 pers." }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Gammeldags oksesteg med kartofler og brun sovs",
+      "offerSummary": "Gammeldags oksesteg 1–1,2 kg til 105 kr (Nemlig, før 159,95 kr) · Små kartofler 15–16 kr",
+      "stores": "Nemlig.com, Netto / SuperBrugsen",
+      "ingredients": [
+        { "name": "Gammeldags oksesteg", "amount": "1,0–1,2 kg", "store": "Nemlig.com", "offerPrice": "105 kr", "numericOffer": 105 },
+        { "name": "Irma små vildmose-kartofler", "amount": "650 g", "store": "SuperBrugsen", "offerPrice": "16 kr", "numericOffer": 16 },
+        { "name": "Fløde", "amount": "250 g", "store": "Netto", "offerPrice": "15 kr", "numericOffer": 15 },
+        { "name": "Løg, gulerødder, oksebouillon og kulør", "amount": "Til 4 pers." }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Bagt torskefilet med asparges og kartofler",
+      "offerSummary": "Glyngøre fersk torskefilet 400 g til 99 kr (Kvickly) eller 105 kr (Nemlig) · Asparges 25 kr (SuperBrugsen)",
+      "stores": "Kvickly / Nemlig, SuperBrugsen",
+      "ingredients": [
+        { "name": "Glyngøre fersk torskefilet", "amount": "400 g", "store": "Kvickly", "offerPrice": "99 kr", "numericOffer": 99 },
+        { "name": "Asparges", "amount": "250 g", "store": "SuperBrugsen", "offerPrice": "25 kr", "numericOffer": 25 },
+        { "name": "Irma små vildmose-kartofler", "amount": "650 g", "store": "SuperBrugsen", "offerPrice": "16 kr", "numericOffer": 16 },
+        { "name": "Smør, citron og persille", "amount": "Til 4 pers." }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Svinemørbrad i fad med flødesovs og kartofler",
+      "offerSummary": "Mørbrad af dansk gris 1,65–2,175 kg til 129 kr (Netto, nok til fryseren også) · Fløde 15 kr (Netto)",
+      "stores": "Netto",
+      "ingredients": [
+        { "name": "Mørbrad af dansk gris", "amount": "1,65–2,175 kg (rest i fryser)", "store": "Netto", "offerPrice": "129 kr", "numericOffer": 129 },
+        { "name": "Fløde", "amount": "250 g", "store": "Netto", "offerPrice": "15 kr", "numericOffer": 15 },
+        { "name": "Salling Princip babykartofler", "amount": "700 g", "store": "Netto", "offerPrice": "15 kr", "numericOffer": 15 },
+        { "name": "Champignon, løg, bacontern og peberfrugt", "amount": "Til 4 pers." }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Nytårs-culotte eller bøffer med fritter og bearnaise",
+      "offerSummary": "Okseculotte 74,95 kr pr. ½ kg (Netto) eller ribeye/højreb 79,95 kr pr. ½ kg (Rema 1000) · Pommes frites 12 kr",
+      "stores": "Netto / Rema 1000",
+      "ingredients": [
+        { "name": "Okseculotte eller højrebsfilet/ribeye", "amount": "ca. 1 kg", "store": "Netto / Rema 1000", "offerPrice": "74,95–79,95 kr pr. ½ kg", "numericOffer": 150 },
+        { "name": "Gram Slot øko pommes frites", "amount": "600 g", "store": "Rema 1000", "offerPrice": "12 kr", "numericOffer": 12 },
+        { "name": "Bearnaise, grøn salat og flutes", "amount": "Til 4 pers." }
+      ]
+    }
+  ],
+  "verifiedOffers": [
+    { "store": "Nemlig.com", "item": "Hakket oksekød 4–7% (1 kg)", "price": "105 kr" },
+    { "store": "Nemlig.com", "item": "Gammeldags oksesteg (1,0–1,2 kg)", "price": "105 kr" },
+    { "store": "Nemlig.com", "item": "Kyllingebrystfilet, Rose (1,5 kg)", "price": "105 kr" },
+    { "store": "Nemlig.com", "item": "Torskefilet eller torskeloins (400 g)", "price": "105 kr" },
+    { "store": "Nemlig.com", "item": "Ribeye steak øko (2 stk. / 350 g)", "price": "105 kr" },
+    { "store": "Rema 1000", "item": "Fersk norsk laksefilet (600 g)", "price": "79 kr" },
+    { "store": "Rema 1000", "item": "Højrebsfilet eller ribeye (pr. ½ kg)", "price": "79,95 kr" },
+    { "store": "Rema 1000", "item": "Burgerboller (240–430 g)", "price": "9 kr" },
+    { "store": "Rema 1000", "item": "Gram Slot øko pommes frites (600 g)", "price": "12 kr" },
+    { "store": "Rema 1000", "item": "Fraiche 9% / creme fraiche 18% (500 g)", "price": "10 kr" },
+    { "store": "Rema 1000", "item": "Cherry blommetomater (250 g)", "price": "10 kr" },
+    { "store": "Netto", "item": "Dansk kyllingebrystfilet (400–700 g)", "price": "35 kr" },
+    { "store": "Netto", "item": "Hakket oksekød 8–12% (350–400 g)", "price": "39 kr" },
+    { "store": "Netto", "item": "Okseculotte (pr. ½ kg)", "price": "74,95 kr" },
+    { "store": "Netto", "item": "Mørbrad af dansk gris (1,65–2,175 kg)", "price": "129 kr" },
+    { "store": "Netto", "item": "Salling Princip babykartofler (700 g)", "price": "15 kr" },
+    { "store": "Netto", "item": "Fløde (250 g)", "price": "15 kr" },
+    { "store": "SuperBrugsen", "item": "Rose kyllingebrystfilet / lår (1–2 kg)", "price": "75 kr" },
+    { "store": "SuperBrugsen", "item": "Irma små vildmose-kartofler (650 g)", "price": "16 kr" },
+    { "store": "SuperBrugsen", "item": "Asparges (250 g)", "price": "25 kr" },
+    { "store": "Kvickly", "item": "Glyngøre fersk torskefilet (400 g)", "price": "99 kr" },
+    { "store": "Kvickly", "item": "Glyngøre fersk laksefilet (600 g)", "price": "79 kr" }
+  ]
+}
