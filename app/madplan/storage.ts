@@ -2,6 +2,7 @@ import { DEFAULT_BUSY_DAYS } from "./calendar";
 import { DEFAULT_RECIPE_FILTER, createDefaultState } from "./logic";
 import { DEFAULT_PANTRY } from "./pantry-defaults";
 import { isRecipeTag } from "./recipes";
+import { asWeeklyStaples } from "./weekly-staples";
 import type {
   EatenDayRecord,
   EatenFreezerDecrement,
@@ -142,6 +143,7 @@ export function withDefaults(state: MadplanState): MadplanState {
     eatenDays: asWeekdays(state.eatenDays, []),
     eatenRecords: asEatenRecords(state.eatenRecords),
     pantry: asPantry(state.pantry),
+    weeklyStaples: asWeeklyStaples(state.weeklyStaples),
   };
 }
 

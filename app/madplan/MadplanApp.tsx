@@ -12,6 +12,7 @@ import MadplanNav from "./MadplanNav";
 import RecipeFilterBar from "./RecipeFilterBar";
 import RecipeSheet from "./RecipeSheet";
 import SyncStatusBadge from "./SyncStatusBadge";
+import WeeklyStaplesBoard from "./WeeklyStaplesBoard";
 import {
   WEEKDAYS,
   DEFAULT_RECIPE_FILTER,
@@ -41,10 +42,11 @@ import {
 } from "./logic";
 import { storeGroupLabel } from "./cheapest-store";
 import { averageNutrition } from "./nutrition";
+import { formatCaKr } from "./price-estimate";
 import { dishMap, plannerDishes, suggestionReason } from "./recipes";
 import { OFFERS_VALID, PLAN_PERIOD, PLAN_SERVINGS, VERIFIED_OFFERS } from "./offers";
 import { downloadJson, parseState, saveMadplan } from "./storage";
-import { DEFAULT_STORE_IDS, STORES } from "./stores";
+import { DEFAULT_STORE_IDS, STORE_FLYERS, STORES } from "./stores";
 import { mp } from "./theme";
 import type {
   Dish,
@@ -52,6 +54,7 @@ import type {
   RecipeFilter,
   StoreId,
   WeekdayId,
+  WeeklyStaple,
 } from "./types";
 import { useMadplanState } from "./useMadplanState";
 
@@ -119,7 +122,7 @@ function ShoppingListItem({
   return (
     <li className="px-4 py-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-medium text-[#2A2722]">{row.name}</p>
+        <p className="font-medium text-[#2A2722]">{row.displayName}</p>
         <span
           className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
             row.freezerNote === "Har i fryseren"
@@ -136,22 +139,38 @@ function ShoppingListItem({
         </span>
       </div>
       <p className="mt-1 text-sm text-[#6B645A]">{row.amount}</p>
-      {!onHand && row.cheapestStoreLabel ? (
-        <p className="mt-2 inline-flex rounded-full bg-[#FFF1EA] px-2.5 py-1 text-xs font-semibold text-[#D96B38]">
-          {row.cheapestStoreLabel}
-        </p>
+      {!onHand ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {row.cheapestStoreLabel ? (
+            <p
+              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                row.priceKind === "offer"
+                  ? "bg-[#FFF1EA] text-[#D96B38]"
+                  : "bg-[#F3EFE6] text-[#6B645A]"
+              }`}
+            >
+              {row.cheapestStoreLabel}
+            </p>
+          ) : null}
+          {row.priceLabel &&
+          (row.priceKind === "estimate" || row.quantity > 1) ? (
+            <p
+              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                row.priceKind === "offer"
+                  ? "bg-[#FFF1EA] text-[#D96B38]"
+                  : "bg-[#ECF7F1] text-[#1E7A56]"
+              }`}
+            >
+              {row.priceLabel}
+            </p>
+          ) : null}
+        </div>
       ) : null}
       {!onHand && row.otherStoreNote ? (
         <p className="mt-1 text-xs text-[#8A8175]">{row.otherStoreNote}</p>
       ) : null}
       <p className="mt-1 text-xs text-[#8A8175]">
-        {[
-          row.dishTitles.join(" · "),
-          row.storeLabel,
-          row.priceLabel !== row.storeLabel ? row.priceLabel : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
+        {[row.dishTitles.join(" · "), row.storeLabel].filter(Boolean).join(" · ")}
       </p>
     </li>
   );
@@ -254,8 +273,16 @@ export default function MadplanApp() {
         state.storeIds,
         state.recipes,
         state.pantry,
+        state.weeklyStaples,
       ),
-    [state.week, state.freezers, state.storeIds, state.recipes, state.pantry],
+    [
+      state.week,
+      state.freezers,
+      state.storeIds,
+      state.recipes,
+      state.pantry,
+      state.weeklyStaples,
+    ],
   );
   const totals = useMemo(() => shoppingTotals(rows), [rows]);
   const health = useMemo(() => healthForDishes(dishes), [dishes]);
@@ -429,6 +456,10 @@ export default function MadplanApp() {
     persist(next.autoRefresh ? applySuggestions(next, false) : next);
   }
 
+  function updateWeeklyStaples(weeklyStaples: WeeklyStaple[]) {
+    persist({ ...state, weeklyStaples, recipeFilter }, false);
+  }
+
   function updateRecipeFilter(nextFilter: RecipeFilter) {
     draftFilterRef.current = nextFilter;
     setDraftFilter(nextFilter);
@@ -544,7 +575,7 @@ export default function MadplanApp() {
           </div>
           <div className="rounded-2xl bg-white px-2 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
             <p className="text-lg font-semibold text-[#D96B38]">
-              {formatKr(totals.buyTotal)}
+              {formatCaKr(totals.buyTotal)}
             </p>
             <p className="text-[11px] font-medium text-[#6B645A]">Est. indkøb</p>
           </div>
@@ -615,20 +646,38 @@ export default function MadplanApp() {
             </span>
           </button>
           {storesOpen ? (
-            <div className="mt-2 flex flex-wrap gap-2 pb-2">
+            <div className="mt-2 grid gap-2 pb-2">
               {STORES.map((store) => {
                 const active = state.storeIds.includes(store.id);
+                const flyer = STORE_FLYERS[store.id];
                 return (
-                  <button
+                  <div
                     key={store.id}
-                    type="button"
-                    onClick={() => toggleStore(store.id)}
-                    className={`${mp.pill} ${
-                      active ? mp.pillActive : mp.pillIdle
-                    }`}
+                    className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E8E3D9] bg-[#FAF8F3] px-2 py-1.5"
                   >
-                    {store.label}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleStore(store.id)}
+                      className={`${mp.pill} ${
+                        active ? mp.pillActive : mp.pillIdle
+                      }`}
+                    >
+                      {store.label}
+                    </button>
+                    <span className="min-w-0 flex-1 whitespace-nowrap text-xs text-[#6B645A]">
+                      {flyer.releaseLabel}
+                    </span>
+                    <a
+                      href={flyer.flyerUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(event) => event.stopPropagation()}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      className="ml-auto inline-flex min-h-11 shrink-0 items-center rounded-full px-2.5 text-xs font-semibold text-[#1E7A56] hover:bg-[#ECF7F1]"
+                    >
+                      Tilbudsavis ↗
+                    </a>
+                  </div>
                 );
               })}
             </div>
@@ -1048,7 +1097,11 @@ export default function MadplanApp() {
           <div className={mp.cardPad}>
             <p className="text-sm text-[#6B645A]">Ca. indkøb</p>
             <p className="mt-1 text-xl font-semibold text-[#D96B38]">
-              {formatKr(totals.buyTotal)}
+              {formatCaKr(totals.buyTotal)}
+            </p>
+            <p className="mt-1 text-sm leading-6 text-[#6B645A]">
+              heraf {formatKr(totals.offerTotal)} på tilbud ·{" "}
+              {formatCaKr(totals.estimateTotal)} estimeret
             </p>
             <p className="mt-1 text-sm leading-6 text-[#6B645A]">
               {formatKr(totals.saved)} sparet via fryser og tørlager (
@@ -1105,6 +1158,11 @@ export default function MadplanApp() {
           ))}
         </div>
 
+        <WeeklyStaplesBoard
+          staples={state.weeklyStaples}
+          onChange={updateWeeklyStaples}
+        />
+
         <div className="mt-4">
           <h3 className="mb-2 text-sm font-semibold text-[#2A2722]">Skal købes</h3>
           {listView === "store" ? (
@@ -1119,7 +1177,7 @@ export default function MadplanApp() {
                   </p>
                   <ul className="divide-y divide-[#E8E3D9]">
                     {storeRows.map((row) => (
-                      <ShoppingListItem key={row.name} row={row} />
+                      <ShoppingListItem key={row.id} row={row} />
                     ))}
                   </ul>
                 </div>
@@ -1128,10 +1186,20 @@ export default function MadplanApp() {
           ) : (
             <ul className="divide-y divide-[#E8E3D9] overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
               {buyRows.map((row) => (
-                <ShoppingListItem key={row.name} row={row} />
+                <ShoppingListItem key={row.id} row={row} />
               ))}
             </ul>
           )}
+          <div className={`${mp.cardPad} mt-3 bg-[#FFF1EA]`}>
+            <p className="text-sm text-[#8A3E1C]">I alt for Skal købes</p>
+            <p className="mt-1 text-2xl font-semibold text-[#D96B38]">
+              {formatCaKr(totals.buyTotal)}
+            </p>
+            <p className="mt-1 text-sm leading-6 text-[#8A3E1C]">
+              heraf {formatKr(totals.offerTotal)} på tilbud ·{" "}
+              {formatCaKr(totals.estimateTotal)} estimeret
+            </p>
+          </div>
         </div>
 
         {onHandRows.length > 0 ? (
@@ -1157,7 +1225,7 @@ export default function MadplanApp() {
             {onHandOpen ? (
               <ul className="divide-y divide-[#E8E3D9] border-t border-[#E8E3D9]">
                 {onHandRows.map((row) => (
-                  <ShoppingListItem key={row.name} row={row} />
+                  <ShoppingListItem key={row.id} row={row} />
                 ))}
               </ul>
             ) : null}
