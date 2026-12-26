@@ -67,9 +67,13 @@ function catalogSteps(recipe: FamilyRecipe): string[] {
   ];
 }
 
+const recipeDishCache = new WeakMap<FamilyRecipe, Dish>();
+
 export function recipeToDish(recipe: FamilyRecipe): Dish {
+  const cached = recipeDishCache.get(recipe);
+  if (cached) return cached;
   const freezerKeys = inferFreezerKeys(recipe.ingredients);
-  return {
+  const dish: Dish = {
     id: recipeDishId(recipe.id),
     title: recipe.title,
     summary:
@@ -94,6 +98,8 @@ export function recipeToDish(recipe: FamilyRecipe): Dish {
     link: recipe.link,
     recipeId: recipe.id,
   };
+  recipeDishCache.set(recipe, dish);
+  return dish;
 }
 
 export function inferDishTags(dish: Dish): string[] {
@@ -121,15 +127,31 @@ export function inferDishTags(dish: Dish): string[] {
   return tags;
 }
 
+const BUILTIN_PLANNER_DISHES: Dish[] = DISHES.map(withBuiltinRecipeDetails);
+const plannerDishesCache = new WeakMap<FamilyRecipe[], Dish[]>();
+const dishMapCache = new WeakMap<FamilyRecipe[], Map<string, Dish>>();
+const tasteWeightsCache = new WeakMap<FamilyRecipe[], Map<string, number>>();
+const dishTagsCache = new WeakMap<Dish, string[]>();
+
 export function plannerDishes(recipes: FamilyRecipe[]): Dish[] {
-  return [...DISHES.map(withBuiltinRecipeDetails), ...recipes.map(recipeToDish)];
+  const cached = plannerDishesCache.get(recipes);
+  if (cached) return cached;
+  const dishes = [...BUILTIN_PLANNER_DISHES, ...recipes.map(recipeToDish)];
+  plannerDishesCache.set(recipes, dishes);
+  return dishes;
 }
 
 export function dishMap(recipes: FamilyRecipe[]): Map<string, Dish> {
-  return new Map(plannerDishes(recipes).map((dish) => [dish.id, dish]));
+  const cached = dishMapCache.get(recipes);
+  if (cached) return cached;
+  const map = new Map(plannerDishes(recipes).map((dish) => [dish.id, dish]));
+  dishMapCache.set(recipes, map);
+  return map;
 }
 
 export function tasteWeights(recipes: FamilyRecipe[]): Map<string, number> {
+  const cached = tasteWeightsCache.get(recipes);
+  if (cached) return cached;
   const weights = new Map<string, number>();
   for (const recipe of recipes) {
     const boost = recipe.favorite ? 3 : 1;
@@ -141,14 +163,30 @@ export function tasteWeights(recipes: FamilyRecipe[]): Map<string, number> {
       if (key) weights.set(`ing:${key}`, (weights.get(`ing:${key}`) ?? 0) + boost);
     }
   }
+  tasteWeightsCache.set(recipes, weights);
   return weights;
+}
+
+export function cachedDishTags(dish: Dish): string[] {
+  const cached = dishTagsCache.get(dish);
+  if (cached) return cached;
+  const tags = inferDishTags(dish);
+  dishTagsCache.set(dish, tags);
+  return tags;
 }
 
 export function tasteScore(dish: Dish, recipes: FamilyRecipe[]): number {
   if (recipes.length === 0) return 0;
-  const weights = tasteWeights(recipes);
+  return tasteScoreFromWeights(dish, tasteWeights(recipes));
+}
+
+export function tasteScoreFromWeights(
+  dish: Dish,
+  weights: Map<string, number>,
+): number {
+  if (weights.size === 0) return 0;
   let score = 0;
-  for (const tag of inferDishTags(dish)) {
+  for (const tag of cachedDishTags(dish)) {
     score += weights.get(tag) ?? 0;
   }
   for (const ingredient of dish.ingredients) {

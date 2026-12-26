@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { busyNoteForDay } from "./calendar";
 import DayMoveControls from "./DayMoveControls";
 import DishHealthBadge from "./DishHealthBadge";
@@ -46,7 +46,13 @@ import { OFFERS_VALID, PLAN_PERIOD, PLAN_SERVINGS, VERIFIED_OFFERS } from "./off
 import { downloadJson, parseState, saveMadplan } from "./storage";
 import { DEFAULT_STORE_IDS, STORES } from "./stores";
 import { mp } from "./theme";
-import type { MadplanState, RecipeFilter, StoreId, WeekdayId } from "./types";
+import type {
+  Dish,
+  MadplanState,
+  RecipeFilter,
+  StoreId,
+  WeekdayId,
+} from "./types";
 import { useMadplanState } from "./useMadplanState";
 
 function groupedBuyRows(rows: ReturnType<typeof buildShoppingRows>) {
@@ -68,6 +74,41 @@ function groupedBuyRows(rows: ReturnType<typeof buildShoppingRows>) {
 function weekdayBadge(label: string) {
   return label.slice(0, 3).toUpperCase();
 }
+
+const DayDishSelect = memo(
+  function DayDishSelect({
+    dayId,
+    value,
+    dishes,
+    onChange,
+  }: {
+    dayId: WeekdayId;
+    value: string;
+    dishes: Dish[];
+    onChange: (dayId: WeekdayId, dishId: string | null) => void;
+  }) {
+    return (
+      <select
+        className="mt-3 min-h-11 w-full rounded-xl border border-[#E8E3D9] bg-[#FAF8F3] px-3 text-sm text-[#2A2722]"
+        value={value}
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
+        onChange={(event) => onChange(dayId, event.target.value || null)}
+      >
+        <option value="">Ingen ret valgt</option>
+        {dishes.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.title}
+          </option>
+        ))}
+      </select>
+    );
+  },
+  (prev, next) =>
+    prev.dayId === next.dayId &&
+    prev.value === next.value &&
+    prev.dishes === next.dishes,
+);
 
 function ShoppingListItem({
   row,
@@ -139,14 +180,17 @@ export default function MadplanApp() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const stored = useMadplanState();
-  const urlDishIds = parseRetterParam(
-    searchParams.get("retter"),
-    stored.recipes,
+  const retterParam = searchParams.get("retter");
+  const urlDishIds = useMemo(
+    () => parseRetterParam(retterParam, stored.recipes),
+    [retterParam, stored.recipes],
   );
-  const dishesById = dishMap(stored.recipes);
-  const state: MadplanState = urlDishIds
-    ? { ...stored, week: weekFromDishIds(urlDishIds) }
-    : stored;
+  const dishesById = useMemo(() => dishMap(stored.recipes), [stored.recipes]);
+  const state: MadplanState = useMemo(
+    () =>
+      urlDishIds ? { ...stored, week: weekFromDishIds(urlDishIds) } : stored,
+    [stored, urlDishIds],
+  );
 
   const [toast, setToast] = useState<string | null>(null);
   const [undoState, setUndoState] = useState<MadplanState | null>(null);
@@ -162,6 +206,16 @@ export default function MadplanApp() {
   const [dropDay, setDropDay] = useState<WeekdayId | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const skipRecipeClick = useRef(false);
+  const persistedFilter = stored.recipeFilter ?? DEFAULT_RECIPE_FILTER;
+  const [draftFilter, setDraftFilter] = useState<RecipeFilter | null>(null);
+  const recipeFilter = draftFilter ?? persistedFilter;
+  const draftFilterRef = useRef(draftFilter);
+  const stateRef = useRef(state);
+  const filterPersistTimer = useRef<number | null>(null);
+  useEffect(() => {
+    draftFilterRef.current = draftFilter;
+    stateRef.current = state;
+  }, [draftFilter, state]);
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 768px) and (pointer: fine)");
@@ -171,7 +225,27 @@ export default function MadplanApp() {
     return () => media.removeEventListener("change", update);
   }, []);
 
-  const dishes = selectedDishes(state.week, state.recipes);
+  useEffect(() => {
+    const flush = () => {
+      const draft = draftFilterRef.current;
+      if (!draft) return;
+      if (filterPersistTimer.current) {
+        window.clearTimeout(filterPersistTimer.current);
+        filterPersistTimer.current = null;
+      }
+      saveMadplan({ ...stateRef.current, recipeFilter: draft });
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
+
+  const dishes = useMemo(
+    () => selectedDishes(state.week, state.recipes),
+    [state.week, state.recipes],
+  );
   const rows = useMemo(
     () =>
       buildShoppingRows(
@@ -193,24 +267,63 @@ export default function MadplanApp() {
   const visibleOffers = VERIFIED_OFFERS.filter((offer) =>
     offer.storeIds.some((id) => state.storeIds.includes(id)),
   );
-  const recipeFilter = state.recipeFilter ?? DEFAULT_RECIPE_FILTER;
-  const plannerDishCount = plannerDishes(state.recipes).length;
-  const matchingDishCount = matchingPlannerDishes(
-    state.recipes,
-    recipeFilter,
-  ).length;
+  const plannerDishCount = useMemo(
+    () => plannerDishes(state.recipes).length,
+    [state.recipes],
+  );
+  const matchingDishCount = useMemo(
+    () => matchingPlannerDishes(state.recipes, recipeFilter).length,
+    [state.recipes, recipeFilter],
+  );
   const slotsNeeded = suggestionSlotsNeeded(state);
   const filterTooStrict =
     recipeFilterIsActive(recipeFilter) && matchingDishCount < slotsNeeded;
-  const extraSuggestions = rankedDishes(
-    state.freezers,
-    state.storeIds,
-    state.suggestionSeed,
-    state.recipes,
-    state.emptyFreezerFirst,
-    state.pantry,
-    recipeFilter,
-  ).filter((dish) => !dishes.some((selected) => selected.id === dish.id));
+  const rankedForPlan = useMemo(
+    () =>
+      rankedDishes(
+        state.freezers,
+        state.storeIds,
+        state.suggestionSeed,
+        state.recipes,
+        state.emptyFreezerFirst,
+        state.pantry,
+        recipeFilter,
+      ),
+    [
+      state.freezers,
+      state.storeIds,
+      state.suggestionSeed,
+      state.recipes,
+      state.emptyFreezerFirst,
+      state.pantry,
+      recipeFilter,
+    ],
+  );
+  const extraSuggestions = useMemo(
+    () =>
+      rankedForPlan.filter(
+        (dish) => !dishes.some((selected) => selected.id === dish.id),
+      ),
+    [rankedForPlan, dishes],
+  );
+  const dropdownDishes = useMemo(
+    () =>
+      rankedDishes(
+        state.freezers,
+        state.storeIds,
+        0,
+        state.recipes,
+        state.emptyFreezerFirst,
+        state.pantry,
+      ),
+    [
+      state.freezers,
+      state.storeIds,
+      state.recipes,
+      state.emptyFreezerFirst,
+      state.pantry,
+    ],
+  );
   const selectedStoreLabels = STORES.filter((store) =>
     state.storeIds.includes(store.id),
   ).map((store) => store.label);
@@ -222,7 +335,12 @@ export default function MadplanApp() {
   const onHandRows = rows.filter(isShoppingRowOnHand);
 
   function persist(next: MadplanState, syncUrl = true) {
-    saveMadplan(next);
+    const recipeFilterToSave = draftFilterRef.current ?? next.recipeFilter;
+    if (filterPersistTimer.current) {
+      window.clearTimeout(filterPersistTimer.current);
+      filterPersistTimer.current = null;
+    }
+    saveMadplan({ ...next, recipeFilter: recipeFilterToSave });
     if (syncUrl) {
       router.replace(`${pathname}?retter=${retterQuery(next.week)}`, {
         scroll: false,
@@ -243,7 +361,7 @@ export default function MadplanApp() {
     const busyDays = state.busyDays.includes(dayId)
       ? state.busyDays.filter((id) => id !== dayId)
       : [...state.busyDays, dayId];
-    const next = { ...state, busyDays };
+    const next = { ...state, busyDays, recipeFilter };
     persist(next.autoRefresh ? applySuggestions(next, false) : next);
   }
 
@@ -297,26 +415,34 @@ export default function MadplanApp() {
     const storeIds = state.storeIds.includes(id)
       ? state.storeIds.filter((storeId) => storeId !== id)
       : [...state.storeIds, id];
-    const next = { ...state, storeIds };
+    const next = { ...state, storeIds, recipeFilter };
     persist(next.autoRefresh ? applySuggestions(next, false) : next);
   }
 
   function updateFreezers(freezers: MadplanState["freezers"]) {
-    const next = { ...state, freezers };
+    const next = { ...state, freezers, recipeFilter };
     persist(next.autoRefresh ? applySuggestions(next, false) : next);
   }
 
   function updatePantry(pantry: MadplanState["pantry"]) {
-    const next = { ...state, pantry };
+    const next = { ...state, pantry, recipeFilter };
     persist(next.autoRefresh ? applySuggestions(next, false) : next);
   }
 
   function updateRecipeFilter(nextFilter: RecipeFilter) {
-    persist({ ...state, recipeFilter: nextFilter }, false);
+    draftFilterRef.current = nextFilter;
+    setDraftFilter(nextFilter);
+    if (filterPersistTimer.current) {
+      window.clearTimeout(filterPersistTimer.current);
+    }
+    filterPersistTimer.current = window.setTimeout(() => {
+      filterPersistTimer.current = null;
+      saveMadplan({ ...stateRef.current, recipeFilter: nextFilter });
+    }, 400);
   }
 
   function resetRecipeFilter() {
-    persist({ ...state, recipeFilter: { ...DEFAULT_RECIPE_FILTER, tags: [] } }, false);
+    updateRecipeFilter({ ...DEFAULT_RECIPE_FILTER, tags: [] });
   }
 
   function setDayDish(dayId: WeekdayId, dishId: string | null) {
@@ -595,6 +721,7 @@ export default function MadplanApp() {
                 const next = {
                   ...state,
                   emptyFreezerFirst: !state.emptyFreezerFirst,
+                  recipeFilter,
                 };
                 persist(applySuggestions(next, false));
                 showToast(
@@ -613,14 +740,20 @@ export default function MadplanApp() {
             </button>
             <button
               type="button"
-              onClick={() => persist(applySuggestions(state, false))}
+              onClick={() =>
+                persist(
+                  applySuggestions({ ...state, recipeFilter }, false),
+                )
+              }
               className={mp.btnPrimary}
             >
               Opdater forslag
             </button>
             <button
               type="button"
-              onClick={() => persist(applySuggestions(state, true))}
+              onClick={() =>
+                persist(applySuggestions({ ...state, recipeFilter }, true))
+              }
               className={mp.btnSecondary}
             >
               Få flere forslag
@@ -838,29 +971,12 @@ export default function MadplanApp() {
                     </div>
                   ) : null}
 
-                  <select
-                    className="mt-3 min-h-11 w-full rounded-xl border border-[#E8E3D9] bg-[#FAF8F3] px-3 text-sm text-[#2A2722]"
+                  <DayDishSelect
+                    dayId={day.id}
                     value={dishId ?? ""}
-                    onClick={(event) => event.stopPropagation()}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onChange={(event) =>
-                      setDayDish(day.id, event.target.value || null)
-                    }
-                  >
-                    <option value="">Ingen ret valgt</option>
-                    {rankedDishes(
-                      state.freezers,
-                      state.storeIds,
-                      0,
-                      state.recipes,
-                      state.emptyFreezerFirst,
-                      state.pantry,
-                    ).map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.title}
-                      </option>
-                    ))}
-                  </select>
+                    dishes={dropdownDishes}
+                    onChange={setDayDish}
+                  />
                 </div>
 
                 <div

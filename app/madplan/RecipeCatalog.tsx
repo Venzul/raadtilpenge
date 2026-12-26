@@ -2,9 +2,21 @@
 
 import { useMemo, useState } from "react";
 import DishHealthBadge from "./DishHealthBadge";
-import { recipeSearchText, recipeToDish } from "./recipes";
+import RecipeFilterBar from "./RecipeFilterBar";
+import { DEFAULT_RECIPE_FILTER } from "./logic";
+import {
+  catalogRecipeIndex,
+  catalogRecipeMatchesFilter,
+  sortCatalogRecipes,
+} from "./recipe-index";
 import { mp } from "./theme";
-import { RECIPE_TAGS, type FamilyRecipe, type RecipeTag } from "./types";
+import {
+  RECIPE_TAGS,
+  type CatalogSort,
+  type FamilyRecipe,
+  type RecipeFilter,
+  type RecipeTag,
+} from "./types";
 
 type RecipeCatalogProps = {
   recipes: FamilyRecipe[];
@@ -26,22 +38,25 @@ function newId() {
 
 export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps) {
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<RecipeFilter>({
+    ...DEFAULT_RECIPE_FILTER,
+    tags: [],
+  });
+  const [sort, setSort] = useState<CatalogSort>("standard");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [importUrl, setImportUrl] = useState("");
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
 
+  const indexed = useMemo(() => catalogRecipeIndex(recipes), [recipes]);
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const filtered = needle
-      ? recipes.filter((recipe) => recipeSearchText(recipe).includes(needle))
-      : recipes;
-    return [...filtered].sort((a, b) => {
-      if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
-      return a.title.localeCompare(b.title, "da");
-    });
-  }, [query, recipes]);
+    const filtered = indexed.filter((entry) =>
+      catalogRecipeMatchesFilter(entry, filter, needle),
+    );
+    return sortCatalogRecipes(filtered, sort);
+  }, [filter, indexed, query, sort]);
 
   function toggleTag(tag: RecipeTag) {
     setForm((current) => ({
@@ -185,14 +200,34 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
         />
       </label>
 
-      {visible.length === 0 ? (
+      <div className="mt-3">
+        <RecipeFilterBar
+          variant="catalog"
+          filter={filter}
+          matchCount={visible.length}
+          totalCount={recipes.length}
+          onChange={setFilter}
+          sort={sort}
+          onSortChange={setSort}
+        />
+      </div>
+      <p className="mt-3 text-sm text-[#6B645A]">
+        Viser {visible.length} af {recipes.length} opskrifter
+      </p>
+
+      {recipes.length === 0 ? (
         <p className="mt-4 rounded-2xl border border-dashed border-[#E8E3D9] bg-white p-4 text-sm leading-6 text-[#6B645A]">
           Ingen opskrifter endnu. Tilføj familiens favoritter, så madplanen kan
           bruge dem.
         </p>
+      ) : visible.length === 0 ? (
+        <p className="mt-4 rounded-2xl border border-dashed border-[#E8E3D9] bg-white p-4 text-sm leading-6 text-[#6B645A]">
+          Ingen opskrifter matcher søgning eller filtre. Prøv at løsne filteret
+          eller nulstille det.
+        </p>
       ) : (
         <ul className="mt-4 space-y-3">
-          {visible.map((recipe) => (
+          {visible.map(({ recipe, dish }) => (
             <li
               key={recipe.id}
               className={mp.cardPad}
@@ -231,7 +266,7 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
               </div>
               <div className="mt-2">
                 <DishHealthBadge
-                  dish={recipeToDish(recipe)}
+                  dish={dish}
                   showScore
                   fullWidth
                 />

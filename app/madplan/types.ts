@@ -89,6 +89,8 @@ export type RecipeFilter = {
   catalogOnly: boolean;
 };
 
+export type CatalogSort = "standard" | "health" | "quick";
+
 export type FamilyRecipe = {
   id: string;
   title: string;

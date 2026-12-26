@@ -5,15 +5,17 @@ import { DEFAULT_PANTRY } from "./pantry-defaults";
 import {
   dishPantryMatchCount,
   ingredientPantryCoverage,
+  pantryItemsInStock,
   splitIngredientParts,
   titleCaseIngredient,
 } from "./pantry";
 import {
+  cachedDishTags,
   dishMap,
-  inferDishTags,
   inferFreezerKeys,
   plannerDishes,
-  tasteScore,
+  tasteScoreFromWeights,
+  tasteWeights,
 } from "./recipes";
 import { DEFAULT_STORE_IDS, labelsForStores } from "./stores";
 import type {
@@ -26,6 +28,7 @@ import type {
   FreezerUnit,
   HealthReport,
   MadplanState,
+  PantryItem,
   PantryShelf,
   RecipeFilter,
   ShoppingRow,
@@ -74,29 +77,69 @@ export function recipeFilterIsActive(filter: RecipeFilter): boolean {
   return recipeFilterActiveCount(filter) > 0;
 }
 
+export function dishHealthScore(dish: Dish): number {
+  return Math.round(
+    (dish.health.vegetables +
+      dish.health.fish +
+      dish.health.leanProtein +
+      dish.health.wholegrain) /
+      4,
+  );
+}
+
 export function dishMatchesRecipeFilter(
   dish: Dish,
   filter: RecipeFilter,
+  healthScore = dishHealthScore(dish),
+  tags = cachedDishTags(dish),
 ): boolean {
-  if (filter.minHealth > 0 && dishHealthScore(dish) < filter.minHealth) {
+  if (filter.minHealth > 0 && healthScore < filter.minHealth) {
     return false;
   }
   if (filter.favoritesOnly && !dish.favorite) return false;
   if (filter.catalogOnly && dish.source !== "catalog") return false;
   if (filter.tags.length > 0) {
-    const tags = inferDishTags(dish);
     if (!filter.tags.some((tag) => tags.includes(tag))) return false;
   }
   return true;
+}
+
+export type PlannerDishIndexEntry = {
+  dish: Dish;
+  healthScore: number;
+  tags: string[];
+};
+
+const plannerDishIndexCache = new WeakMap<FamilyRecipe[], PlannerDishIndexEntry[]>();
+
+export function plannerDishIndex(
+  recipes: FamilyRecipe[],
+): PlannerDishIndexEntry[] {
+  const cached = plannerDishIndexCache.get(recipes);
+  if (cached) return cached;
+  const index = plannerDishes(recipes).map((dish) => ({
+    dish,
+    healthScore: dishHealthScore(dish),
+    tags: cachedDishTags(dish),
+  }));
+  plannerDishIndexCache.set(recipes, index);
+  return index;
 }
 
 export function matchingPlannerDishes(
   recipes: FamilyRecipe[],
   filter: RecipeFilter,
 ): Dish[] {
-  return plannerDishes(recipes).filter((dish) =>
-    dishMatchesRecipeFilter(dish, filter),
-  );
+  return plannerDishIndex(recipes)
+    .filter((entry) =>
+      dishMatchesRecipeFilter(
+        entry.dish,
+        filter,
+        entry.healthScore,
+        entry.tags,
+      ),
+    )
+    .map((entry) => entry.dish);
 }
 
 export function suggestionSlotsNeeded(state: MadplanState): number {
@@ -218,6 +261,7 @@ export function dishFreezerMatch(
   freezers: FreezerUnit[],
   remaining = remainingFreezer(freezers),
   pantry: PantryShelf[] = [],
+  pantryItems: PantryItem[] = pantryItemsInStock(pantry),
 ): DishFreezerMatch {
   const matchedKeys: string[] = [];
   let availableQty = 0;
@@ -234,7 +278,7 @@ export function dishFreezerMatch(
     const keys = ingredient.freezerKeys ?? [];
     const covered = keys.some((key) => (remaining.get(key) ?? 0) > 0);
     const pantryCovered =
-      ingredientPantryCoverage(ingredient.name, pantry) === "full";
+      ingredientPantryCoverage(ingredient.name, pantry, pantryItems) === "full";
     if (!covered && !pantryCovered) missingStoreItems += 1;
   }
 
@@ -259,19 +303,22 @@ export function freezerUsageLabel(count: number): string {
 
 function dishScore(
   dish: Dish,
-  freezers: FreezerUnit[],
+  remaining: Map<string, number>,
   storeIds: StoreId[],
-  recipes: FamilyRecipe[],
+  weights: Map<string, number>,
   emptyFreezerFirst = false,
   pantry: PantryShelf[] = [],
+  pantryItems: PantryItem[] = pantryItemsInStock(pantry),
 ): number {
-  const match = dishFreezerMatch(dish, freezers, remainingFreezer(freezers), pantry);
+  const match = dishFreezerMatch(dish, [], remaining, pantry, pantryItems);
   const pantryHits = dishPantryMatchCount(
     dish.ingredients.map((ingredient) => ingredient.name),
     pantry,
+    pantryItems,
   );
   const offerHits = dish.offerStoreIds.filter((id) => storeIds.includes(id)).length;
   const catalogBoost = dish.source === "catalog" ? (dish.favorite ? 18 : 10) : 0;
+  const taste = tasteScoreFromWeights(dish, weights);
   if (emptyFreezerFirst) {
     const catalogFreezerBoost =
       dish.source === "catalog" && match.matchedCount > 0
@@ -287,7 +334,7 @@ function dishScore(
       (match.requiredCount > 0 && match.coverage === 1 ? 25 : 0) -
       match.missingStoreItems * 16 +
       catalogFreezerBoost +
-      tasteScore(dish, recipes) +
+      taste +
       dish.health.vegetables / 20
     );
   }
@@ -296,7 +343,7 @@ function dishScore(
     pantryHits * 6 +
     offerHits * 4 +
     dish.health.vegetables / 10 +
-    tasteScore(dish, recipes) * 3 +
+    taste * 3 +
     catalogBoost
   );
 }
@@ -316,25 +363,53 @@ export function rankedDishes(
   pantry: PantryShelf[] = [],
   recipeFilter: RecipeFilter = DEFAULT_RECIPE_FILTER,
 ): Dish[] {
-  const ranked = [...plannerDishes(recipes)]
-    .filter((dish) => dishMatchesRecipeFilter(dish, recipeFilter))
+  const remaining = remainingFreezer(freezers);
+  const weights = tasteWeights(recipes);
+  const pantryItems = pantryItemsInStock(pantry);
+  const ranked = plannerDishIndex(recipes)
+    .filter((entry) =>
+      dishMatchesRecipeFilter(
+        entry.dish,
+        recipeFilter,
+        entry.healthScore,
+        entry.tags,
+      ),
+    )
+    .map((entry) => ({
+      dish: entry.dish,
+      score: dishScore(
+        entry.dish,
+        remaining,
+        storeIds,
+        weights,
+        emptyFreezerFirst,
+        pantry,
+        pantryItems,
+      ),
+      freezerHits: dishFreezerMatch(
+        entry.dish,
+        freezers,
+        remaining,
+        pantry,
+        pantryItems,
+      ).matchedCount,
+    }))
     .sort((a, b) => {
-      const scoreDiff =
-        dishScore(b, freezers, storeIds, recipes, emptyFreezerFirst, pantry) -
-        dishScore(a, freezers, storeIds, recipes, emptyFreezerFirst, pantry);
+      const scoreDiff = b.score - a.score;
       if (scoreDiff !== 0) return scoreDiff;
-      return a.title.localeCompare(b.title, "da");
+      return a.dish.title.localeCompare(b.dish.title, "da");
     });
-  if (ranked.length === 0) return ranked;
-  if (!emptyFreezerFirst) return rotateDishes(ranked, seed);
+  if (ranked.length === 0) return [];
+  const dishes = ranked.map((entry) => entry.dish);
+  if (!emptyFreezerFirst) return rotateDishes(dishes, seed);
 
-  const freezerHeavy = ranked.filter(
-    (dish) => dishFreezerMatch(dish, freezers).matchedCount > 0,
-  );
-  const rest = ranked.filter(
-    (dish) => dishFreezerMatch(dish, freezers).matchedCount === 0,
-  );
-  if (freezerHeavy.length === 0) return rotateDishes(ranked, seed);
+  const freezerHeavy = ranked
+    .filter((entry) => entry.freezerHits > 0)
+    .map((entry) => entry.dish);
+  const rest = ranked
+    .filter((entry) => entry.freezerHits === 0)
+    .map((entry) => entry.dish);
+  if (freezerHeavy.length === 0) return rotateDishes(dishes, seed);
   return [...rotateDishes(freezerHeavy, seed), ...rest];
 }
 
@@ -355,7 +430,7 @@ function consumeDish(
 
 export function isQuickDish(dish: Dish): boolean {
   if (typeof dish.prepMinutes === "number" && dish.prepMinutes <= 20) return true;
-  const tags = inferDishTags(dish);
+  const tags = cachedDishTags(dish);
   if (tags.includes("Hurtig")) return true;
   return /nugget|fish|pita|tortilla|toast|hurtig/i.test(
     `${dish.title} ${dish.summary}`,
@@ -863,16 +938,6 @@ export function healthForDishes(dishes: Dish[]): HealthReport {
 
 export function healthGrade(score: number): string {
   return score >= 9 ? "A" : score >= 7 ? "B" : score >= 5 ? "C" : score >= 3 ? "D" : "E";
-}
-
-export function dishHealthScore(dish: Dish): number {
-  return Math.round(
-    (dish.health.vegetables +
-      dish.health.fish +
-      dish.health.leanProtein +
-      dish.health.wholegrain) /
-      4,
-  );
 }
 
 function pillarLabel(value: number): string {

@@ -1,4 +1,4 @@
-import { inferDishTags } from "./recipes";
+import { cachedDishTags } from "./recipes";
 import type { Dish, NutritionEstimate } from "./types";
 
 const BUILTIN_NUTRITION: Record<string, Omit<NutritionEstimate, "estimated" | "sourceNote">> = {
@@ -33,7 +33,7 @@ function round1(value: number): number {
 }
 
 function estimateFromDishType(dish: Dish): NutritionEstimate {
-  const tags = inferDishTags(dish);
+  const tags = cachedDishTags(dish);
   const haystack = `${dish.title} ${dish.summary} ${dish.ingredients
     .map((ingredient) => ingredient.name)
     .join(" ")}`.toLowerCase();
@@ -90,17 +90,23 @@ function estimateFromDishType(dish: Dish): NutritionEstimate {
   };
 }
 
+const nutritionCache = new WeakMap<Dish, NutritionEstimate>();
+
 export function nutritionForDish(dish: Dish): NutritionEstimate {
-  if (dish.nutrition) return dish.nutrition;
-  const builtin = BUILTIN_NUTRITION[dish.id];
-  if (builtin) {
-    return {
-      ...builtin,
-      estimated: true,
-      sourceNote: "Ca. næringsindhold pr. portion ud fra rettens typiske familiemængder.",
-    };
-  }
-  return estimateFromDishType(dish);
+  const cached = nutritionCache.get(dish);
+  if (cached) return cached;
+  const nutrition = dish.nutrition
+    ? dish.nutrition
+    : BUILTIN_NUTRITION[dish.id]
+      ? {
+          ...BUILTIN_NUTRITION[dish.id],
+          estimated: true,
+          sourceNote:
+            "Ca. næringsindhold pr. portion ud fra rettens typiske familiemængder.",
+        }
+      : estimateFromDishType(dish);
+  nutritionCache.set(dish, nutrition);
+  return nutrition;
 }
 
 export function averageNutrition(dishes: Dish[]): NutritionEstimate | null {
