@@ -443,6 +443,45 @@ export function eatPlannedDish(
   };
 }
 
+function swapDayMembership(
+  days: WeekdayId[],
+  from: WeekdayId,
+  to: WeekdayId,
+): WeekdayId[] {
+  const hasFrom = days.includes(from);
+  const hasTo = days.includes(to);
+  if (hasFrom === hasTo) return days;
+  return days.map((id) => (id === from ? to : id === to ? from : id));
+}
+
+export function swapPlannedDays(
+  state: MadplanState,
+  from: WeekdayId,
+  to: WeekdayId,
+): MadplanState {
+  if (from === to) return state;
+
+  const eatenRecords: EatenRecords = { ...(state.eatenRecords ?? {}) };
+  const fromRecord = eatenRecords[from];
+  const toRecord = eatenRecords[to];
+  if (toRecord) eatenRecords[from] = toRecord;
+  else delete eatenRecords[from];
+  if (fromRecord) eatenRecords[to] = fromRecord;
+  else delete eatenRecords[to];
+
+  return {
+    ...state,
+    week: {
+      ...state.week,
+      [from]: state.week[to],
+      [to]: state.week[from],
+    },
+    lockedDays: swapDayMembership(state.lockedDays ?? [], from, to),
+    eatenDays: swapDayMembership(state.eatenDays ?? [], from, to),
+    eatenRecords,
+  };
+}
+
 export function uneatPlannedDish(
   state: MadplanState,
   dayId: WeekdayId,
@@ -928,17 +967,23 @@ const PLAN_HEADER = "Mandag–søndag · 4 personer";
 export function parseRetterParam(
   value: string | null,
   recipes: FamilyRecipe[] = [],
-): string[] | null {
+): Array<string | null> | null {
   if (value === null) return null;
   if (value.trim() === "") return [];
   const dishes = dishMap(recipes);
-  return value
-    .split(",")
-    .map((part) => part.trim())
-    .filter((id) => dishes.has(id));
+  const parts = value.split(",").map((part) => part.trim());
+  const positional =
+    parts.length >= WEEKDAYS.length || parts.some((part) => part === "");
+  if (positional) {
+    return WEEKDAYS.map((_, index) => {
+      const id = parts[index] ?? "";
+      return id && dishes.has(id) ? id : null;
+    });
+  }
+  return parts.filter((id) => dishes.has(id));
 }
 
-export function weekFromDishIds(ids: string[]): WeekPlan {
+export function weekFromDishIds(ids: Array<string | null>): WeekPlan {
   const week = { ...EMPTY_WEEK };
   WEEKDAYS.forEach((day, index) => {
     week[day.id] = ids[index] ?? null;
@@ -947,5 +992,5 @@ export function weekFromDishIds(ids: string[]): WeekPlan {
 }
 
 export function retterQuery(week: WeekPlan): string {
-  return selectedDishIds(week).join(",");
+  return WEEKDAYS.map((day) => week[day.id] ?? "").join(",");
 }

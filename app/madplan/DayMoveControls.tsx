@@ -1,0 +1,86 @@
+"use client";
+
+import type { DragEvent, MouseEvent, PointerEvent } from "react";
+import { WEEKDAYS } from "./logic";
+import type { WeekdayId } from "./types";
+
+type DayMoveControlsProps = {
+  dayId: WeekdayId;
+  dayLabel: string;
+  onMove: (to: WeekdayId) => void;
+};
+
+function stopMoveEvent(
+  event: MouseEvent | PointerEvent | DragEvent,
+) {
+  event.stopPropagation();
+}
+
+export default function DayMoveControls({
+  dayId,
+  dayLabel,
+  onMove,
+}: DayMoveControlsProps) {
+  const index = WEEKDAYS.findIndex((day) => day.id === dayId);
+  const previousDay = index > 0 ? WEEKDAYS[index - 1] : null;
+  const nextDay = index >= 0 && index < WEEKDAYS.length - 1 ? WEEKDAYS[index + 1] : null;
+
+  return (
+    <div
+      className="mt-3 flex flex-wrap items-center gap-2"
+      onClick={stopMoveEvent}
+      onPointerDown={stopMoveEvent}
+      onDragStart={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+    >
+      <button
+        type="button"
+        aria-label={`Flyt ${dayLabel}s ret op`}
+        disabled={!previousDay}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (previousDay) onMove(previousDay.id);
+        }}
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-zinc-300 bg-white text-base font-semibold text-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        ↑
+      </button>
+      <button
+        type="button"
+        aria-label={`Flyt ${dayLabel}s ret ned`}
+        disabled={!nextDay}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (nextDay) onMove(nextDay.id);
+        }}
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-zinc-300 bg-white text-base font-semibold text-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        ↓
+      </button>
+      <label className="min-w-[9.5rem] flex-1">
+        <span className="sr-only">Flyt {dayLabel}s ret til en anden dag</span>
+        <select
+          aria-label={`Flyt ${dayLabel}s ret til en anden dag`}
+          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm"
+          value=""
+          onClick={stopMoveEvent}
+          onPointerDown={stopMoveEvent}
+          onChange={(event) => {
+            event.stopPropagation();
+            const target = event.target.value as WeekdayId | "";
+            if (target) onMove(target);
+          }}
+        >
+          <option value="">Flyt til…</option>
+          {WEEKDAYS.filter((day) => day.id !== dayId).map((day) => (
+            <option key={day.id} value={day.id}>
+              {day.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
