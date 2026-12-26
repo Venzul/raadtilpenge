@@ -151,7 +151,20 @@ export function withDefaults(state: MadplanState): MadplanState {
     weeklyStaples: asWeeklyStaples(state.weeklyStaples),
     extraPurchases: asExtraPurchases(state.extraPurchases),
     planDays: clampPlanDays(state.planDays),
+    omittedShoppingKeys: asOmittedShoppingKeys(state.omittedShoppingKeys),
   };
+}
+
+function asOmittedShoppingKeys(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [
+    ...new Set(
+      value
+        .filter((entry): entry is string => typeof entry === "string")
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 export function serializeState(state: MadplanState): string {

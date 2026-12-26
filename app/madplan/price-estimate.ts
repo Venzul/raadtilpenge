@@ -59,7 +59,7 @@ const PRICE_CATALOG: PriceEntry[] = [
   { aliases: ["salat", "hovedsalat"], cheapestKr: 11 },
   { aliases: ["broccoli"], cheapestKr: 13 },
   { aliases: ["squash"], cheapestKr: 11 },
-  { aliases: ["peberfrugt", "peber"], cheapestKr: 11 },
+  { aliases: ["peberfrugt"], cheapestKr: 11 },
   { aliases: ["champignon", "svampe"], cheapestKr: 13 },
   { aliases: ["asparges"], cheapestKr: 20 },
   { aliases: ["avocado"], cheapestKr: 12 },
@@ -119,7 +119,24 @@ const PRICE_CATALOG: PriceEntry[] = [
   { aliases: ["olivenolie"], cheapestKr: 32 },
   { aliases: ["olie"], cheapestKr: 18 },
   { aliases: ["salt"], cheapestKr: 6 },
-  { aliases: ["peber krydderi"], cheapestKr: 10 },
+  {
+    aliases: [
+      "peber",
+      "sort peber",
+      "stødt peber",
+      "kværnet peber",
+      "peberkorn",
+      "peber krydderi",
+    ],
+    cheapestKr: 10,
+  },
+  { aliases: ["paprika"], cheapestKr: 10 },
+  { aliases: ["oregano"], cheapestKr: 10 },
+  { aliases: ["basilikum"], cheapestKr: 10 },
+  { aliases: ["timian"], cheapestKr: 10 },
+  { aliases: ["spidskommen"], cheapestKr: 10 },
+  { aliases: ["chili"], cheapestKr: 10 },
+  { aliases: ["vand", "postevand", "hanevand", "kogevand"], cheapestKr: 0 },
 
   // Frozen, snacks, drinks
   { aliases: ["pommes frites", "pommes", "fritter"], cheapestKr: 12 },
@@ -148,11 +165,13 @@ const PRICE_CATALOG: PriceEntry[] = [
 const ALIAS_INDEX = PRICE_CATALOG.flatMap((entry) =>
   entry.aliases.map((alias) => ({
     alias: normalizeFoodName(alias),
+    canonical: entry.aliases[0],
     cheapestKr: entry.cheapestKr,
   })),
 ).sort((a, b) => b.alias.length - a.alias.length);
 
 export function pessimisticKr(cheapestKr: number): number {
+  if (cheapestKr <= 0) return 0;
   return Math.max(1, Math.ceil(cheapestKr * PESSIMISTIC_FACTOR));
 }
 
@@ -162,14 +181,24 @@ function aliasMatches(haystack: string, alias: string): boolean {
   return ` ${haystack} `.includes(` ${alias} `);
 }
 
+function catalogMatch(name: string) {
+  const haystack = normalizeFoodName(name);
+  if (!haystack) return null;
+  for (const entry of ALIAS_INDEX) {
+    if (aliasMatches(haystack, entry.alias)) return entry;
+  }
+  return null;
+}
+
+export function catalogCanonicalName(name: string): string | null {
+  return catalogMatch(name)?.canonical ?? null;
+}
+
 export function estimateGroceryPrice(name: string): number {
   const haystack = normalizeFoodName(name);
   if (!haystack) return pessimisticKr(FALLBACK_CHEAPEST_KR);
-  for (const entry of ALIAS_INDEX) {
-    if (aliasMatches(haystack, entry.alias)) {
-      return pessimisticKr(entry.cheapestKr);
-    }
-  }
+  const match = catalogMatch(name);
+  if (match) return pessimisticKr(match.cheapestKr);
   return pessimisticKr(FALLBACK_CHEAPEST_KR);
 }
 
