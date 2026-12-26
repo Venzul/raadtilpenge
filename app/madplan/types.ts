@@ -82,6 +82,13 @@ export const RECIPE_TAGS = [
 
 export type RecipeTag = (typeof RECIPE_TAGS)[number];
 
+export type RecipeFilter = {
+  minHealth: number;
+  tags: RecipeTag[];
+  favoritesOnly: boolean;
+  catalogOnly: boolean;
+};
+
 export type FamilyRecipe = {
   id: string;
   title: string;
@@ -174,6 +181,7 @@ export type MadplanState = {
   autoRefresh: boolean;
   emptyFreezerFirst: boolean;
   recipes: FamilyRecipe[];
+  recipeFilter: RecipeFilter;
   busyDays: WeekdayId[];
   eatenDays: WeekdayId[];
   eatenRecords: EatenRecords;

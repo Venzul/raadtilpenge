@@ -27,6 +27,7 @@ import type {
   HealthReport,
   MadplanState,
   PantryShelf,
+  RecipeFilter,
   ShoppingRow,
   StoreId,
   WeekdayId,
@@ -52,6 +53,60 @@ export const EMPTY_WEEK: WeekPlan = {
   lordag: null,
   sondag: null,
 };
+
+export const DEFAULT_RECIPE_FILTER: RecipeFilter = {
+  minHealth: 0,
+  tags: [],
+  favoritesOnly: false,
+  catalogOnly: false,
+};
+
+export function recipeFilterActiveCount(filter: RecipeFilter): number {
+  return (
+    (filter.minHealth > 0 ? 1 : 0) +
+    filter.tags.length +
+    (filter.favoritesOnly ? 1 : 0) +
+    (filter.catalogOnly ? 1 : 0)
+  );
+}
+
+export function recipeFilterIsActive(filter: RecipeFilter): boolean {
+  return recipeFilterActiveCount(filter) > 0;
+}
+
+export function dishMatchesRecipeFilter(
+  dish: Dish,
+  filter: RecipeFilter,
+): boolean {
+  if (filter.minHealth > 0 && dishHealthScore(dish) < filter.minHealth) {
+    return false;
+  }
+  if (filter.favoritesOnly && !dish.favorite) return false;
+  if (filter.catalogOnly && dish.source !== "catalog") return false;
+  if (filter.tags.length > 0) {
+    const tags = inferDishTags(dish);
+    if (!filter.tags.some((tag) => tags.includes(tag))) return false;
+  }
+  return true;
+}
+
+export function matchingPlannerDishes(
+  recipes: FamilyRecipe[],
+  filter: RecipeFilter,
+): Dish[] {
+  return plannerDishes(recipes).filter((dish) =>
+    dishMatchesRecipeFilter(dish, filter),
+  );
+}
+
+export function suggestionSlotsNeeded(state: MadplanState): number {
+  const locked = new Set([
+    ...(state.lockedDays ?? []),
+    ...(state.eatenDays ?? []),
+  ]);
+  return WEEKDAYS.filter((day) => !(locked.has(day.id) && state.week[day.id]))
+    .length;
+}
 
 export const FREEZER_KEY_LABELS: Record<string, string> = {
   "hakket-okse": "hakket oksekød",
@@ -96,6 +151,7 @@ export function createDefaultState(): MadplanState {
     autoRefresh: true,
     emptyFreezerFirst: false,
     recipes: [],
+    recipeFilter: { ...DEFAULT_RECIPE_FILTER, tags: [] },
     busyDays: [...DEFAULT_BUSY_DAYS],
     eatenDays: [],
     eatenRecords: {},
@@ -258,14 +314,17 @@ export function rankedDishes(
   recipes: FamilyRecipe[] = [],
   emptyFreezerFirst = false,
   pantry: PantryShelf[] = [],
+  recipeFilter: RecipeFilter = DEFAULT_RECIPE_FILTER,
 ): Dish[] {
-  const ranked = [...plannerDishes(recipes)].sort((a, b) => {
-    const scoreDiff =
-      dishScore(b, freezers, storeIds, recipes, emptyFreezerFirst, pantry) -
-      dishScore(a, freezers, storeIds, recipes, emptyFreezerFirst, pantry);
-    if (scoreDiff !== 0) return scoreDiff;
-    return a.title.localeCompare(b.title, "da");
-  });
+  const ranked = [...plannerDishes(recipes)]
+    .filter((dish) => dishMatchesRecipeFilter(dish, recipeFilter))
+    .sort((a, b) => {
+      const scoreDiff =
+        dishScore(b, freezers, storeIds, recipes, emptyFreezerFirst, pantry) -
+        dishScore(a, freezers, storeIds, recipes, emptyFreezerFirst, pantry);
+      if (scoreDiff !== 0) return scoreDiff;
+      return a.title.localeCompare(b.title, "da");
+    });
   if (ranked.length === 0) return ranked;
   if (!emptyFreezerFirst) return rotateDishes(ranked, seed);
 
@@ -517,6 +576,7 @@ export function applySuggestions(
     state.recipes,
     state.emptyFreezerFirst,
     state.pantry ?? [],
+    state.recipeFilter ?? DEFAULT_RECIPE_FILTER,
   );
   const dishes = dishMap(state.recipes);
   const locked = new Set([...(state.lockedDays ?? []), ...(state.eatenDays ?? [])]);

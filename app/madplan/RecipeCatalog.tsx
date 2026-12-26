@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { recipeSearchText } from "./recipes";
+import DishHealthBadge from "./DishHealthBadge";
+import { recipeSearchText, recipeToDish } from "./recipes";
 import { mp } from "./theme";
 import { RECIPE_TAGS, type FamilyRecipe, type RecipeTag } from "./types";
 
@@ -227,6 +228,13 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
                 >
                   {recipe.favorite ? "Favorit" : "Markér favorit"}
                 </button>
+              </div>
+              <div className="mt-2">
+                <DishHealthBadge
+                  dish={recipeToDish(recipe)}
+                  showScore
+                  fullWidth
+                />
               </div>
               <p className="mt-2 text-sm leading-6 text-[#6B645A]">
                 {recipe.ingredients.join(", ") || "Ingen ingredienser angivet"}

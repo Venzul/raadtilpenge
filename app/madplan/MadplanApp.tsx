@@ -4,46 +4,49 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { busyNoteForDay } from "./calendar";
 import DayMoveControls from "./DayMoveControls";
+import DishHealthBadge from "./DishHealthBadge";
 import FreezerBoard from "./FreezerBoard";
 import HealthInfo, { NutritionGrid } from "./HealthInfo";
 import PantryBoard from "./PantryBoard";
 import MadplanNav from "./MadplanNav";
+import RecipeFilterBar from "./RecipeFilterBar";
 import RecipeSheet from "./RecipeSheet";
 import SyncStatusBadge from "./SyncStatusBadge";
 import {
   WEEKDAYS,
+  DEFAULT_RECIPE_FILTER,
   applySuggestions,
   buildShoppingRows,
   dishFreezerMatch,
-  dishHealthExplanation,
-  dishHealthScore,
   eatPlannedDish,
   uneatPlannedDish,
   formatKr,
   freezerKeyLabel,
   freezerUsageLabel,
   healthForDishes,
-  healthGrade,
   weekHealthExplanation,
   isQuickDish,
+  matchingPlannerDishes,
   parseRetterParam,
   isShoppingRowOnHand,
   rankedDishes,
+  recipeFilterIsActive,
   retterQuery,
   selectedDishes,
   shoppingListPlainText,
   shoppingTotals,
+  suggestionSlotsNeeded,
   swapPlannedDays,
   weekFromDishIds,
 } from "./logic";
 import { storeGroupLabel } from "./cheapest-store";
-import { averageNutrition, nutritionForDish } from "./nutrition";
-import { dishMap, suggestionReason } from "./recipes";
+import { averageNutrition } from "./nutrition";
+import { dishMap, plannerDishes, suggestionReason } from "./recipes";
 import { OFFERS_VALID, PLAN_PERIOD, PLAN_SERVINGS, VERIFIED_OFFERS } from "./offers";
 import { downloadJson, parseState, saveMadplan } from "./storage";
 import { DEFAULT_STORE_IDS, STORES } from "./stores";
 import { mp } from "./theme";
-import type { MadplanState, StoreId, WeekdayId } from "./types";
+import type { MadplanState, RecipeFilter, StoreId, WeekdayId } from "./types";
 import { useMadplanState } from "./useMadplanState";
 
 function groupedBuyRows(rows: ReturnType<typeof buildShoppingRows>) {
@@ -190,6 +193,15 @@ export default function MadplanApp() {
   const visibleOffers = VERIFIED_OFFERS.filter((offer) =>
     offer.storeIds.some((id) => state.storeIds.includes(id)),
   );
+  const recipeFilter = state.recipeFilter ?? DEFAULT_RECIPE_FILTER;
+  const plannerDishCount = plannerDishes(state.recipes).length;
+  const matchingDishCount = matchingPlannerDishes(
+    state.recipes,
+    recipeFilter,
+  ).length;
+  const slotsNeeded = suggestionSlotsNeeded(state);
+  const filterTooStrict =
+    recipeFilterIsActive(recipeFilter) && matchingDishCount < slotsNeeded;
   const extraSuggestions = rankedDishes(
     state.freezers,
     state.storeIds,
@@ -197,6 +209,7 @@ export default function MadplanApp() {
     state.recipes,
     state.emptyFreezerFirst,
     state.pantry,
+    recipeFilter,
   ).filter((dish) => !dishes.some((selected) => selected.id === dish.id));
   const selectedStoreLabels = STORES.filter((store) =>
     state.storeIds.includes(store.id),
@@ -296,6 +309,14 @@ export default function MadplanApp() {
   function updatePantry(pantry: MadplanState["pantry"]) {
     const next = { ...state, pantry };
     persist(next.autoRefresh ? applySuggestions(next, false) : next);
+  }
+
+  function updateRecipeFilter(nextFilter: RecipeFilter) {
+    persist({ ...state, recipeFilter: nextFilter }, false);
+  }
+
+  function resetRecipeFilter() {
+    persist({ ...state, recipeFilter: { ...DEFAULT_RECIPE_FILTER, tags: [] } }, false);
   }
 
   function setDayDish(dayId: WeekdayId, dishId: string | null) {
@@ -547,6 +568,13 @@ export default function MadplanApp() {
             </div>
           ) : null}
         </section>
+
+        <RecipeFilterBar
+          filter={recipeFilter}
+          matchCount={matchingDishCount}
+          totalCount={plannerDishCount}
+          onChange={updateRecipeFilter}
+        />
       </div>
 
       <section className="scroll-mt-36">
@@ -612,6 +640,24 @@ export default function MadplanApp() {
           Opdater forslag automatisk, når fryser, tørlager eller butikker ændres
         </label>
 
+        {filterTooStrict ? (
+          <div className="mb-4 rounded-2xl border border-[#F0D8CC] bg-[#FFF1EA] px-3 py-3 text-sm text-[#8A3E1C]">
+            <p>
+              Filteret matcher kun {matchingDishCount}{" "}
+              {matchingDishCount === 1 ? "ret" : "retter"}, men der skal bruges{" "}
+              {slotsNeeded} til de dage, der ikke er låst. Løsn filteret, eller
+              nulstil det, så forslagene kan fylde ugen.
+            </p>
+            <button
+              type="button"
+              onClick={resetRecipeFilter}
+              className={`${mp.btnSecondary} mt-2`}
+            >
+              Nulstil filtre
+            </button>
+          </div>
+        ) : null}
+
         <div className="grid items-start gap-3 md:grid-cols-2">
           {WEEKDAYS.map((day) => {
             const dishId = state.week[day.id];
@@ -627,7 +673,6 @@ export default function MadplanApp() {
               ? dish.offerStoreIds.filter((id) => state.storeIds.includes(id))
               : [];
             const isDropTarget = dropDay === day.id && dragDay !== day.id;
-            const healthScore = dish ? dishHealthScore(dish) : null;
             return (
               <article
                 key={day.id}
@@ -767,44 +812,7 @@ export default function MadplanApp() {
                             Hurtig ret
                           </span>
                         ) : null}
-                        {healthScore !== null ? (
-                          <span
-                            className="inline-flex max-w-full flex-wrap items-center font-medium text-[#1E7A56]"
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            {healthGrade(healthScore)}
-                            <HealthInfo title={`Sundhed for ${dish.title}`}>
-                              {(() => {
-                                const explanation = dishHealthExplanation(dish);
-                                const nutrition = nutritionForDish(dish);
-                                return (
-                                  <>
-                                    <p className="font-medium">
-                                      {explanation.score}/10 · {explanation.grade}
-                                    </p>
-                                    <ul className="mt-1 grid grid-cols-2 gap-1 text-xs">
-                                      {explanation.pillars.map((pillar) => (
-                                        <li key={pillar.label}>
-                                          {pillar.label}: {pillar.value}/10 ({pillar.level})
-                                        </li>
-                                      ))}
-                                    </ul>
-                                    <p className="mt-2">{explanation.reason}</p>
-                                    <NutritionGrid
-                                      label="Ca. pr. portion"
-                                      kcal={nutrition.kcal}
-                                      protein={nutrition.protein}
-                                      carbs={nutrition.carbs}
-                                      fat={nutrition.fat}
-                                      fiber={nutrition.fiber}
-                                      note={nutrition.sourceNote}
-                                    />
-                                  </>
-                                );
-                              })()}
-                            </HealthInfo>
-                          </span>
-                        ) : null}
+                        {dish ? <DishHealthBadge dish={dish} /> : null}
                         <span className="ml-auto text-[#1E7A56]">Se opskrift ›</span>
                       </div>
                       <p className="mt-2 text-xs text-[#6B645A]">
