@@ -1,0 +1,450 @@
+import { DEFAULT_FREEZERS } from "./freezer-defaults";
+import { dishMap, plannerDishes, tasteScore } from "./recipes";
+import { DEFAULT_STORE_IDS, labelsForStores } from "./stores";
+import type {
+  Dish,
+  FamilyRecipe,
+  FreezerItem,
+  FreezerUnit,
+  HealthReport,
+  MadplanState,
+  ShoppingRow,
+  StoreId,
+  WeekdayId,
+  WeekPlan,
+} from "./types";
+
+export const WEEKDAYS: Array<{ id: WeekdayId; label: string }> = [
+  { id: "mandag", label: "Mandag" },
+  { id: "tirsdag", label: "Tirsdag" },
+  { id: "onsdag", label: "Onsdag" },
+  { id: "torsdag", label: "Torsdag" },
+  { id: "fredag", label: "Fredag" },
+  { id: "lordag", label: "Lørdag" },
+  { id: "sondag", label: "Søndag" },
+];
+
+export const EMPTY_WEEK: WeekPlan = {
+  mandag: null,
+  tirsdag: null,
+  onsdag: null,
+  torsdag: null,
+  fredag: null,
+  lordag: null,
+  sondag: null,
+};
+
+export const FREEZER_KEY_LABELS: Record<string, string> = {
+  "hakket-okse": "hakket oksekød",
+  "hakket-kylling": "hakket kylling",
+  "hakket-kalvgris": "hakket kalv/gris",
+  kyllingefilet: "kyllingefilet",
+  koteletter: "koteletter",
+  laks: "laks",
+  rejer: "rejer",
+  "fiske-nuggets": "fiske nuggets",
+  "fish-chips": "fish & chips",
+  pommes: "pommes frites",
+  aerter: "ærter",
+  baer: "bær",
+  rugbroed: "rugbrød",
+  boller: "boller",
+  smoer: "smør",
+  is: "is",
+  fryseret: "fryseret",
+  sorbet: "sorbet",
+};
+
+export function freezerKeyLabel(key: string): string {
+  return FREEZER_KEY_LABELS[key] ?? key;
+}
+
+export function formatKr(value: number): string {
+  return `${new Intl.NumberFormat("da-DK", {
+    maximumFractionDigits: 0,
+  }).format(value)} kr`;
+}
+
+export function createDefaultState(): MadplanState {
+  const state: MadplanState = {
+    version: 2,
+    storeIds: [...DEFAULT_STORE_IDS],
+    freezers: structuredClone(DEFAULT_FREEZERS),
+    week: { ...EMPTY_WEEK },
+    lockedDays: [],
+    suggestionSeed: 0,
+    autoRefresh: true,
+    recipes: [],
+  };
+  return applySuggestions(state, false);
+}
+
+export function allFreezerItems(freezers: FreezerUnit[]): FreezerItem[] {
+  return freezers.flatMap((freezer) =>
+    freezer.drawers.flatMap((drawer) => drawer.items),
+  );
+}
+
+export function freezerQuantity(
+  freezers: FreezerUnit[],
+  keys: string[],
+): number {
+  if (keys.length === 0) return 0;
+  return allFreezerItems(freezers)
+    .filter((item) => keys.includes(item.freezerKey))
+    .reduce((sum, item) => sum + item.qty, 0);
+}
+
+export function freezerSummary(freezers: FreezerUnit[]) {
+  const items = allFreezerItems(freezers);
+  const categories = new Map<string, number>();
+  let totalQty = 0;
+  for (const item of items) {
+    totalQty += item.qty;
+    categories.set(item.category, (categories.get(item.category) ?? 0) + item.qty);
+  }
+  return {
+    itemKinds: items.length,
+    totalQty,
+    categories: [...categories.entries()].sort((a, b) =>
+      a[0].localeCompare(b[0], "da"),
+    ),
+  };
+}
+
+function dishScore(
+  dish: Dish,
+  freezers: FreezerUnit[],
+  storeIds: StoreId[],
+  recipes: FamilyRecipe[],
+): number {
+  const freezerHits = dish.freezerKeys.filter(
+    (key) => freezerQuantity(freezers, [key]) > 0,
+  ).length;
+  const offerHits = dish.offerStoreIds.filter((id) => storeIds.includes(id)).length;
+  const catalogBoost = dish.source === "catalog" ? (dish.favorite ? 18 : 10) : 0;
+  return (
+    freezerHits * 12 +
+    offerHits * 4 +
+    dish.health.vegetables / 10 +
+    tasteScore(dish, recipes) * 3 +
+    catalogBoost
+  );
+}
+
+export function rankedDishes(
+  freezers: FreezerUnit[],
+  storeIds: StoreId[],
+  seed = 0,
+  recipes: FamilyRecipe[] = [],
+): Dish[] {
+  const ranked = [...plannerDishes(recipes)].sort((a, b) => {
+    const scoreDiff =
+      dishScore(b, freezers, storeIds, recipes) -
+      dishScore(a, freezers, storeIds, recipes);
+    if (scoreDiff !== 0) return scoreDiff;
+    return a.title.localeCompare(b.title, "da");
+  });
+  if (ranked.length === 0) return ranked;
+  const offset = ((seed % ranked.length) + ranked.length) % ranked.length;
+  return [...ranked.slice(offset), ...ranked.slice(0, offset)];
+}
+
+function consumeDish(
+  remaining: Map<string, number>,
+  dish: Dish,
+): number {
+  let hits = 0;
+  for (const key of dish.freezerKeys) {
+    const qty = remaining.get(key) ?? 0;
+    if (qty > 0) {
+      remaining.set(key, qty - 1);
+      hits += 1;
+    }
+  }
+  return hits;
+}
+
+export function applySuggestions(
+  state: MadplanState,
+  cycle: boolean,
+): MadplanState {
+  const seed = cycle ? state.suggestionSeed + 1 : state.suggestionSeed;
+  const ranked = rankedDishes(
+    state.freezers,
+    state.storeIds,
+    seed,
+    state.recipes,
+  );
+  const dishes = dishMap(state.recipes);
+  const locked = new Set(state.lockedDays);
+  const used = new Set(
+    WEEKDAYS.filter((day) => locked.has(day.id) && state.week[day.id]).map(
+      (day) => state.week[day.id] as string,
+    ),
+  );
+  const remaining = remainingFreezer(state.freezers);
+  const week = { ...state.week };
+
+  for (const day of WEEKDAYS) {
+    if (locked.has(day.id) && week[day.id]) {
+      const lockedDish = week[day.id] ? dishes.get(week[day.id] as string) : null;
+      if (lockedDish) consumeDish(remaining, lockedDish);
+    }
+  }
+
+  for (const day of WEEKDAYS) {
+    if (locked.has(day.id) && week[day.id]) continue;
+    const next =
+      ranked.find(
+        (dish) =>
+          !used.has(dish.id) &&
+          dish.freezerKeys.some((key) => (remaining.get(key) ?? 0) > 0),
+      ) ?? ranked.find((dish) => !used.has(dish.id));
+    week[day.id] = next?.id ?? null;
+    if (next) {
+      used.add(next.id);
+      consumeDish(remaining, next);
+    }
+  }
+
+  return { ...state, week, suggestionSeed: seed };
+}
+
+export function selectedDishIds(week: WeekPlan): string[] {
+  return WEEKDAYS.map((day) => week[day.id]).filter(
+    (id): id is string => Boolean(id),
+  );
+}
+
+export function selectedDishes(
+  week: WeekPlan,
+  recipes: FamilyRecipe[] = [],
+): Dish[] {
+  const dishes = dishMap(recipes);
+  return selectedDishIds(week)
+    .map((id) => dishes.get(id))
+    .filter((dish): dish is Dish => Boolean(dish));
+}
+
+function remainingFreezer(freezers: FreezerUnit[]): Map<string, number> {
+  const remaining = new Map<string, number>();
+  for (const item of allFreezerItems(freezers)) {
+    remaining.set(
+      item.freezerKey,
+      (remaining.get(item.freezerKey) ?? 0) + item.qty,
+    );
+  }
+  return remaining;
+}
+
+export function buildShoppingRows(
+  week: WeekPlan,
+  freezers: FreezerUnit[],
+  storeIds: StoreId[],
+  recipes: FamilyRecipe[] = [],
+): ShoppingRow[] {
+  const remaining = remainingFreezer(freezers);
+  const dishes = dishMap(recipes);
+  const rows = new Map<string, ShoppingRow>();
+
+  for (const day of WEEKDAYS) {
+    const dishId = week[day.id];
+    if (!dishId) continue;
+    const dish = dishes.get(dishId);
+    if (!dish) continue;
+
+    for (const ingredient of dish.ingredients) {
+      const keys = ingredient.freezerKeys ?? [];
+      const available = keys.reduce(
+        (sum, key) => sum + (remaining.get(key) ?? 0),
+        0,
+      );
+      const inFreezer = available > 0;
+      if (inFreezer) {
+        for (const key of keys) {
+          const qty = remaining.get(key) ?? 0;
+          if (qty > 0) {
+            remaining.set(key, qty - 1);
+            break;
+          }
+        }
+      }
+
+      const selectedOfferStores = (ingredient.storeIds ?? []).filter((id) =>
+        storeIds.includes(id),
+      );
+      const existing = rows.get(ingredient.name);
+      if (!existing) {
+        rows.set(ingredient.name, {
+          name: ingredient.name,
+          amount: ingredient.amount,
+          dishIds: [dish.id],
+          dishTitles: [dish.title],
+          inFreezer,
+          freezerNote: inFreezer ? "Har i fryseren" : "Skal købes",
+          storeLabel:
+            selectedOfferStores.length > 0
+              ? labelsForStores(selectedOfferStores)
+              : ingredient.staple
+                ? "Basisvare"
+                : "Valgte butikker",
+          priceLabel: inFreezer
+            ? "Har i fryseren"
+            : (ingredient.offerPrice ?? (ingredient.staple ? "Basisvare" : "Ca. pris")),
+          numericPrice: inFreezer ? 0 : (ingredient.numericPrice ?? null),
+          staple: Boolean(ingredient.staple),
+        });
+        continue;
+      }
+
+      existing.amount = existing.amount.includes(ingredient.amount)
+        ? existing.amount
+        : `${existing.amount} + ${ingredient.amount}`;
+      if (!existing.dishIds.includes(dish.id)) {
+        existing.dishIds.push(dish.id);
+        existing.dishTitles.push(dish.title);
+      }
+      if (existing.inFreezer !== inFreezer) {
+        existing.inFreezer = false;
+        existing.freezerNote = "Delvist i fryseren";
+        existing.priceLabel = "Delvist i fryseren";
+        existing.numericPrice =
+          (existing.numericPrice ?? 0) + (ingredient.numericPrice ?? 0);
+      } else if (!inFreezer) {
+        existing.numericPrice =
+          (existing.numericPrice ?? 0) + (ingredient.numericPrice ?? 0);
+      }
+    }
+  }
+
+  return [...rows.values()].sort((a, b) => {
+    if (a.inFreezer !== b.inFreezer) return a.inFreezer ? 1 : -1;
+    return a.name.localeCompare(b.name, "da");
+  });
+}
+
+export function shoppingTotals(rows: ShoppingRow[]) {
+  const toBuy = rows.filter((row) => row.freezerNote !== "Har i fryseren");
+  const fromFreezer = rows.filter((row) => row.freezerNote === "Har i fryseren");
+  const buyTotal = toBuy.reduce((sum, row) => sum + (row.numericPrice ?? 0), 0);
+  const saved = fromFreezer.reduce((sum, row) => sum + (row.numericPrice || 28), 0);
+  return {
+    buyCount: toBuy.length,
+    freezerCount: fromFreezer.length,
+    buyTotal,
+    saved,
+  };
+}
+
+function average(values: number[]): number {
+  if (values.length === 0) return 0;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+export function healthForDishes(dishes: Dish[]): HealthReport {
+  const vegetables = average(dishes.map((dish) => dish.health.vegetables));
+  const fish = average(dishes.map((dish) => dish.health.fish));
+  const leanProtein = average(dishes.map((dish) => dish.health.leanProtein));
+  const wholegrain = average(dishes.map((dish) => dish.health.wholegrain));
+  const score = Math.max(
+    1,
+    Math.min(
+      10,
+      Math.round((vegetables + fish + leanProtein + wholegrain) / 4),
+    ),
+  );
+  const grade =
+    score >= 9 ? "A" : score >= 7 ? "B" : score >= 5 ? "C" : score >= 3 ? "D" : "E";
+  const summary =
+    score >= 8
+      ? "Ugen ser sund og varieret ud, med plads til både fisk og grønt."
+      : score >= 6
+        ? "Planen er fin til en familieuge. Lidt mere fisk eller grønt vil løfte den."
+        : "Planen mætter, men kan blive sundere med mere fisk, grønt eller fuldkorn.";
+  return {
+    score,
+    grade,
+    vegetables: Math.round(vegetables * 10) / 10,
+    fish: Math.round(fish * 10) / 10,
+    leanProtein: Math.round(leanProtein * 10) / 10,
+    wholegrain: Math.round(wholegrain * 10) / 10,
+    summary,
+  };
+}
+
+export function dishHealthScore(dish: Dish): number {
+  return Math.round(
+    (dish.health.vegetables +
+      dish.health.fish +
+      dish.health.leanProtein +
+      dish.health.wholegrain) /
+      4,
+  );
+}
+
+export function shoppingListPlainText(
+  week: WeekPlan,
+  rows: ShoppingRow[],
+  totals: ReturnType<typeof shoppingTotals>,
+  health: HealthReport,
+  recipes: FamilyRecipe[] = [],
+): string {
+  const dishes = dishMap(recipes);
+  const lines = [
+    "Madplan og indkøb",
+    PLAN_HEADER,
+    "",
+    "Ugens retter:",
+  ];
+  for (const day of WEEKDAYS) {
+    const dish = week[day.id] ? dishes.get(week[day.id] as string) : null;
+    lines.push(`${day.label}: ${dish?.title ?? "Ikke valgt"}`);
+  }
+  lines.push("", "Skal købes:");
+  const toBuy = rows.filter((row) => row.freezerNote !== "Har i fryseren");
+  if (toBuy.length === 0) lines.push("- Intet mangler");
+  for (const row of toBuy) {
+    lines.push(`☐ ${row.name} — ${row.amount}`);
+  }
+  lines.push("", "Har i fryseren:");
+  const frozen = rows.filter((row) => row.freezerNote === "Har i fryseren");
+  if (frozen.length === 0) lines.push("- Ingen frostvarer brugt");
+  for (const row of frozen) {
+    lines.push(`☑ ${row.name} — ${row.amount}`);
+  }
+  lines.push(
+    "",
+    `Ca. pris for indkøb: ${formatKr(totals.buyTotal)}`,
+    `Ca. sparet via fryser: ${formatKr(totals.saved)}`,
+    `Sundhedsvurdering: ${health.score}/10 (${health.grade})`,
+  );
+  return lines.join("\n");
+}
+
+const PLAN_HEADER = "Mandag–søndag · 4 personer";
+
+export function parseRetterParam(
+  value: string | null,
+  recipes: FamilyRecipe[] = [],
+): string[] | null {
+  if (value === null) return null;
+  if (value.trim() === "") return [];
+  const dishes = dishMap(recipes);
+  return value
+    .split(",")
+    .map((part) => part.trim())
+    .filter((id) => dishes.has(id));
+}
+
+export function weekFromDishIds(ids: string[]): WeekPlan {
+  const week = { ...EMPTY_WEEK };
+  WEEKDAYS.forEach((day, index) => {
+    week[day.id] = ids[index] ?? null;
+  });
+  return week;
+}
+
+export function retterQuery(week: WeekPlan): string {
+  return selectedDishIds(week).join(",");
+}
