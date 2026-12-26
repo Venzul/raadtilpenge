@@ -11,6 +11,35 @@ type DishHealthBadgeProps = {
   fullWidth?: boolean;
 };
 
+function DishHealthDetails({ dish }: { dish: Dish }) {
+  const explanation = dishHealthExplanation(dish);
+  const nutrition = nutritionForDish(dish);
+  return (
+    <>
+      <p className="font-medium">
+        {explanation.score}/10 · {explanation.grade}
+      </p>
+      <ul className="mt-1 grid grid-cols-2 gap-1 text-xs">
+        {explanation.pillars.map((pillar) => (
+          <li key={pillar.label}>
+            {pillar.label}: {pillar.value}/10 ({pillar.level})
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2">{explanation.reason}</p>
+      <NutritionGrid
+        label="Ca. pr. portion"
+        kcal={nutrition.kcal}
+        protein={nutrition.protein}
+        carbs={nutrition.carbs}
+        fat={nutrition.fat}
+        fiber={nutrition.fiber}
+        note={nutrition.sourceNote}
+      />
+    </>
+  );
+}
+
 export default function DishHealthBadge({
   dish,
   showScore = false,
@@ -28,34 +57,7 @@ export default function DishHealthBadge({
     >
       {showScore ? `${score}/10 · ${grade}` : grade}
       <HealthInfo title={`Sundhed for ${dish.title}`}>
-        {(() => {
-          const explanation = dishHealthExplanation(dish);
-          const nutrition = nutritionForDish(dish);
-          return (
-            <>
-              <p className="font-medium">
-                {explanation.score}/10 · {explanation.grade}
-              </p>
-              <ul className="mt-1 grid grid-cols-2 gap-1 text-xs">
-                {explanation.pillars.map((pillar) => (
-                  <li key={pillar.label}>
-                    {pillar.label}: {pillar.value}/10 ({pillar.level})
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-2">{explanation.reason}</p>
-              <NutritionGrid
-                label="Ca. pr. portion"
-                kcal={nutrition.kcal}
-                protein={nutrition.protein}
-                carbs={nutrition.carbs}
-                fat={nutrition.fat}
-                fiber={nutrition.fiber}
-                note={nutrition.sourceNote}
-              />
-            </>
-          );
-        })()}
+        {() => <DishHealthDetails dish={dish} />}
       </HealthInfo>
     </span>
   );

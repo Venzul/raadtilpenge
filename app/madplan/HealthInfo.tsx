@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 
 type HealthInfoProps = {
   title: string;
-  children: ReactNode;
+  children: ReactNode | (() => ReactNode);
 };
 
 export function NutritionGrid({
@@ -74,7 +74,7 @@ export default function HealthInfo({ title, children }: HealthInfoProps) {
           id={panelId}
           className="mt-1 w-full max-w-full basis-full overflow-x-hidden rounded-2xl border border-[#CDE8D8] bg-[#ECF7F1] px-3 py-2 text-left text-sm text-[#163d2c]"
         >
-          {children}
+          {typeof children === "function" ? children() : children}
         </div>
       ) : null}
     </>

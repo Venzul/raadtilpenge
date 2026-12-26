@@ -8,14 +8,28 @@ import {
   recipeFilterIsActive,
 } from "./logic";
 import { mp } from "./theme";
-import { RECIPE_TAGS, type RecipeFilter, type RecipeTag } from "./types";
+import {
+  RECIPE_TAGS,
+  type CatalogSort,
+  type RecipeFilter,
+  type RecipeTag,
+} from "./types";
 
 type RecipeFilterBarProps = {
   filter: RecipeFilter;
   matchCount: number;
   totalCount: number;
   onChange: (filter: RecipeFilter) => void;
+  variant?: "planner" | "catalog";
+  sort?: CatalogSort;
+  onSortChange?: (sort: CatalogSort) => void;
 };
+
+const CATALOG_SORTS: Array<{ id: CatalogSort; label: string }> = [
+  { id: "standard", label: "Standard" },
+  { id: "health", label: "Sundeste først" },
+  { id: "quick", label: "Hurtigste først" },
+];
 
 function healthLabel(minHealth: number): string {
   if (minHealth <= 0) return "Alle";
@@ -27,13 +41,28 @@ export default function RecipeFilterBar({
   matchCount,
   totalCount,
   onChange,
+  variant = "planner",
+  sort = "standard",
+  onSortChange,
 }: RecipeFilterBarProps) {
   const [open, setOpen] = useState(false);
-  const activeCount = recipeFilterActiveCount(filter);
-  const active = recipeFilterIsActive(filter);
-  const matchLabel =
-    matchCount === 1 ? "1 ret matcher" : `${matchCount} retter matcher`;
-  const activeLabel = activeCount === 1 ? "1 aktiv" : `${activeCount} aktive`;
+  const minHealth = filter.minHealth;
+  const catalog = variant === "catalog";
+  const activeCount = recipeFilterActiveCount(
+    catalog ? { ...filter, catalogOnly: false } : filter,
+  );
+  const sortActive = catalog && sort !== "standard";
+  const active = recipeFilterIsActive(
+    catalog ? { ...filter, catalogOnly: false } : filter,
+  ) || sortActive;
+  const matchLabel = catalog
+    ? `Viser ${matchCount} af ${totalCount} opskrifter`
+    : matchCount === 1
+      ? "1 ret matcher"
+      : `${matchCount} retter matcher`;
+  const activeLabel = activeCount + (sortActive ? 1 : 0) === 1
+    ? "1 aktiv"
+    : `${activeCount + (sortActive ? 1 : 0)} aktive`;
 
   function toggleTag(tag: RecipeTag) {
     onChange({
@@ -42,6 +71,11 @@ export default function RecipeFilterBar({
         ? filter.tags.filter((entry) => entry !== tag)
         : [...filter.tags, tag],
     });
+  }
+
+  function resetFilters() {
+    onChange({ ...DEFAULT_RECIPE_FILTER, tags: [] });
+    onSortChange?.("standard");
   }
 
   return (
@@ -59,15 +93,17 @@ export default function RecipeFilterBar({
               : "Opskriftsfilter"}
           </span>
           <span className="block truncate text-xs text-[#6B645A]">
-            {active
-              ? `${healthLabel(filter.minHealth)} · ${matchCount} af ${totalCount}`
-              : `Alle retter · ${matchLabel}`}
+            {catalog
+              ? matchLabel
+              : active
+                ? `${healthLabel(minHealth)} · ${matchCount} af ${totalCount}`
+                : `Alle retter · ${matchLabel}`}
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {active ? (
             <span className="rounded-full bg-[#ECF7F1] px-2.5 py-1 text-[11px] font-semibold text-[#1E7A56]">
-              {activeCount}
+              {activeCount + (sortActive ? 1 : 0)}
             </span>
           ) : null}
           <span className="rounded-full bg-[#ECF7F1] px-3 py-1 text-xs font-semibold text-[#1E7A56]">
@@ -81,26 +117,26 @@ export default function RecipeFilterBar({
           <div>
             <div className="flex flex-wrap items-end justify-between gap-2">
               <label
-                htmlFor="recipe-health-min"
+                htmlFor={catalog ? "catalog-health-min" : "recipe-health-min"}
                 className="text-sm font-medium text-[#2A2722]"
               >
                 Sundhed
               </label>
               <p className="text-xs font-medium text-[#1E7A56]">
-                {healthLabel(filter.minHealth)}
+                {healthLabel(minHealth)}
               </p>
             </div>
             <input
-              id="recipe-health-min"
+              id={catalog ? "catalog-health-min" : "recipe-health-min"}
               type="range"
               min={0}
               max={10}
               step={1}
-              value={filter.minHealth}
+              value={minHealth}
               aria-valuemin={0}
               aria-valuemax={10}
-              aria-valuenow={filter.minHealth}
-              aria-valuetext={healthLabel(filter.minHealth)}
+              aria-valuenow={minHealth}
+              aria-valuetext={healthLabel(minHealth)}
               onChange={(event) =>
                 onChange({
                   ...filter,
@@ -119,7 +155,8 @@ export default function RecipeFilterBar({
           <div>
             <p className="text-sm font-medium text-[#2A2722]">Tags</p>
             <p className="mt-0.5 text-xs text-[#6B645A]">
-              Vælg ét eller flere tags. Retten skal have mindst ét af dem.
+              Vælg ét eller flere tags. {catalog ? "Opskriften" : "Retten"} skal
+              have mindst ét af dem.
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {RECIPE_TAGS.map((tag) => {
@@ -159,28 +196,51 @@ export default function RecipeFilterBar({
               >
                 Kun favoritter
               </button>
-              <button
-                type="button"
-                aria-pressed={filter.catalogOnly}
-                onClick={() =>
-                  onChange({
-                    ...filter,
-                    catalogOnly: !filter.catalogOnly,
-                  })
-                }
-                className={`${mp.pill} ${
-                  filter.catalogOnly ? mp.pillActive : mp.pillIdle
-                }`}
-              >
-                Kun fra kartoteket
-              </button>
+              {catalog ? null : (
+                <button
+                  type="button"
+                  aria-pressed={filter.catalogOnly}
+                  onClick={() =>
+                    onChange({
+                      ...filter,
+                      catalogOnly: !filter.catalogOnly,
+                    })
+                  }
+                  className={`${mp.pill} ${
+                    filter.catalogOnly ? mp.pillActive : mp.pillIdle
+                  }`}
+                >
+                  Kun fra kartoteket
+                </button>
+              )}
             </div>
           </div>
+
+          {catalog && onSortChange ? (
+            <div>
+              <p className="text-sm font-medium text-[#2A2722]">Sortering</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {CATALOG_SORTS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={sort === option.id}
+                    onClick={() => onSortChange(option.id)}
+                    className={`${mp.pill} ${
+                      sort === option.id ? mp.pillActive : mp.pillIdle
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           {active ? (
             <button
               type="button"
-              onClick={() => onChange({ ...DEFAULT_RECIPE_FILTER, tags: [] })}
+              onClick={resetFilters}
               className={mp.btnSecondary}
             >
               Nulstil filtre

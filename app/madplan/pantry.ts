@@ -24,7 +24,11 @@ export function normalizeFoodName(value: string): string {
     .trim();
 }
 
+const pantryAliasCache = new WeakMap<PantryItem, string[]>();
+
 function aliasesForItem(item: PantryItem): string[] {
+  const cached = pantryAliasCache.get(item);
+  if (cached) return cached;
   const template = COMMON_PANTRY_ITEMS.find(
     (entry) => entry.pantryKey === item.pantryKey || entry.name === item.name,
   );
@@ -32,7 +36,9 @@ function aliasesForItem(item: PantryItem): string[] {
     normalizeFoodName(item.name),
     ...(template?.aliases.map(normalizeFoodName) ?? []),
   ]);
-  return [...aliases].filter((alias) => alias.length >= 3);
+  const list = [...aliases].filter((alias) => alias.length >= 3);
+  pantryAliasCache.set(item, list);
+  return list;
 }
 
 function textHasAlias(text: string, alias: string): boolean {
@@ -62,11 +68,15 @@ export function titleCaseIngredient(name: string): string {
 
 export type PantryCoverage = "full" | "partial" | "none";
 
+export function pantryItemsInStock(pantry: PantryShelf[]): PantryItem[] {
+  return allPantryItems(pantry).filter((item) => item.qty > 0);
+}
+
 export function ingredientPantryCoverage(
   ingredientName: string,
   pantry: PantryShelf[],
+  items = pantryItemsInStock(pantry),
 ): PantryCoverage {
-  const items = allPantryItems(pantry).filter((item) => item.qty > 0);
   if (items.length === 0) return "none";
 
   const parts = splitIngredientParts(ingredientName);
@@ -85,8 +95,9 @@ export function ingredientPantryCoverage(
 export function dishPantryMatchCount(
   ingredientNames: string[],
   pantry: PantryShelf[],
+  items = pantryItemsInStock(pantry),
 ): number {
   return ingredientNames.filter(
-    (name) => ingredientPantryCoverage(name, pantry) !== "none",
+    (name) => ingredientPantryCoverage(name, pantry, items) !== "none",
   ).length;
 }
