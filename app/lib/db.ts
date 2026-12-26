@@ -88,6 +88,13 @@ export async function ensureSchema(): Promise<void> {
         CREATE INDEX IF NOT EXISTS skats_positivliste_sheet_year_idx
         ON skats_positivliste (sheet_year)
       `;
+      await db`
+        CREATE TABLE IF NOT EXISTS madplan_state (
+          id TEXT PRIMARY KEY,
+          state JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
     })().catch((error) => {
       schemaReady = null;
       throw error;

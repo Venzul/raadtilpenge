@@ -30,7 +30,8 @@ export default function SiteHeader() {
   if (
     pathname === "/Marleen" ||
     pathname === "/marleen" ||
-    pathname === "/madplan"
+    pathname === "/madplan" ||
+    pathname.startsWith("/madplan/")
   ) {
     return null;
   }

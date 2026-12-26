@@ -15,6 +15,7 @@ const EMPTY_FORM = {
   ingredients: "",
   link: "",
   notes: "",
+  prepMinutes: "",
 };
 
 function newId() {
@@ -25,6 +26,9 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [importUrl, setImportUrl] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -54,6 +58,7 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
       ingredients: recipe.ingredients.join(", "),
       link: recipe.link,
       notes: recipe.notes,
+      prepMinutes: recipe.prepMinutes ? String(recipe.prepMinutes) : "",
     });
   }
 
@@ -69,6 +74,11 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
       .split(",")
       .map((part) => part.trim())
       .filter(Boolean);
+    const prepMinutes = Number(form.prepMinutes);
+    const parsedPrep =
+      form.prepMinutes.trim() && Number.isFinite(prepMinutes) && prepMinutes > 0
+        ? Math.round(prepMinutes)
+        : undefined;
     if (editingId) {
       onChange(
         recipes.map((recipe) =>
@@ -80,6 +90,7 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
                 ingredients,
                 link: form.link.trim(),
                 notes: form.notes.trim(),
+                prepMinutes: parsedPrep,
               }
             : recipe,
         ),
@@ -95,21 +106,91 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
           link: form.link.trim(),
           notes: form.notes.trim(),
           favorite: false,
+          prepMinutes: parsedPrep,
         },
       ]);
     }
     resetForm();
   }
 
-  return (
-    <section className="mt-8">
-      <h2 className="text-lg font-semibold text-zinc-900">Opskriftskartotek</h2>
-      <p className="mt-1 text-sm text-zinc-600">
-        Gem familiens egne retter. Favoritter og tags bruges til at foreslå mad,
-        I plejer at kunne lide.
-      </p>
+  async function importFromLink() {
+    const url = importUrl.trim();
+    if (!url) return;
+    setImporting(true);
+    setImportError(null);
+    try {
+      const response = await fetch("/api/madplan/import-recipe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        recipe?: {
+          title: string;
+          ingredients: string[];
+          prepMinutes: number | null;
+          link: string;
+          notes: string;
+          tags: RecipeTag[];
+        };
+      };
+      if (!response.ok || !payload.ok || !payload.recipe) {
+        throw new Error(payload.error || "Opskriften kunne ikke importeres.");
+      }
+      setEditingId(null);
+      setForm({
+        title: payload.recipe.title,
+        tags: payload.recipe.tags,
+        ingredients: payload.recipe.ingredients.join(", "),
+        link: payload.recipe.link,
+        notes: payload.recipe.notes,
+        prepMinutes: payload.recipe.prepMinutes
+          ? String(payload.recipe.prepMinutes)
+          : "",
+      });
+    } catch (error) {
+      setImportError(
+        error instanceof Error
+          ? error.message
+          : "Opskriften kunne ikke importeres.",
+      );
+    } finally {
+      setImporting(false);
+    }
+  }
 
-      <label className="mt-3 block text-sm font-medium text-zinc-800">
+  return (
+    <section>
+      <div className="mb-4 rounded-xl border border-zinc-200 bg-white p-4">
+        <h2 className="font-medium text-zinc-900">Importér fra link</h2>
+        <p className="mt-1 text-sm text-zinc-600">
+          Indsæt et link til en opskrift. Titel, ingredienser, tid og tags
+          udfyldes, så I kan rette dem inden I gemmer.
+        </p>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <input
+            value={importUrl}
+            onChange={(event) => setImportUrl(event.target.value)}
+            placeholder="https://..."
+            className="min-h-11 flex-1 rounded-md border border-zinc-300 px-3 text-sm"
+          />
+          <button
+            type="button"
+            onClick={() => void importFromLink()}
+            disabled={importing}
+            className="min-h-11 rounded-md bg-emerald-800 px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
+          >
+            {importing ? "Henter…" : "Importér fra link"}
+          </button>
+        </div>
+        {importError ? (
+          <p className="mt-2 text-sm text-rose-700">{importError}</p>
+        ) : null}
+      </div>
+
+      <label className="block text-sm font-medium text-zinc-800">
         Søg i kartoteket
         <input
           value={query}
@@ -155,6 +236,15 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
               setForm({ ...form, ingredients: event.target.value })
             }
             placeholder="Nøgleingredienser, adskilt med komma"
+            className="min-h-11 rounded-md border border-zinc-300 px-3 text-sm"
+          />
+          <input
+            value={form.prepMinutes}
+            onChange={(event) =>
+              setForm({ ...form, prepMinutes: event.target.value })
+            }
+            placeholder="Tilberedningstid i minutter (valgfrit)"
+            inputMode="numeric"
             className="min-h-11 rounded-md border border-zinc-300 px-3 text-sm"
           />
           <input
@@ -206,7 +296,12 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
                 <div>
                   <p className="font-medium text-zinc-900">{recipe.title}</p>
                   <p className="mt-1 text-xs text-zinc-500">
-                    {recipe.tags.join(" · ") || "Ingen tags"}
+                    {[
+                      recipe.tags.join(" · ") || "Ingen tags",
+                      recipe.prepMinutes ? `${recipe.prepMinutes} min.` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
                 </div>
                 <button

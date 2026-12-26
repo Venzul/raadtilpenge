@@ -3,6 +3,24 @@
   "period": "Mandag 28. dec – søndag 3. jan",
   "servings": "4 personer",
   "offersValid": "26.–31. dec 2026",
+  "busyDays": [
+    {
+      "day": "tirsdag",
+      "note": "Crossfit 14:00–15:00"
+    },
+    {
+      "day": "torsdag",
+      "note": "Nytårsaften · 10:00–15:00 Oliebollen + hente hos brødskabet"
+    },
+    {
+      "day": "lordag",
+      "note": "08:00–11:00"
+    },
+    {
+      "day": "sondag",
+      "note": "08:00–11:00"
+    }
+  ],
   "defaultSelectedIds": [1, 2, 3, 4, 7],
   "dishes": [
     {
