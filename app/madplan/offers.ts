@@ -2,7 +2,12 @@ import mealPlanJson from "@/data/uge53-madplan.json";
 import { storeIdsFromLabel } from "./stores";
 import type { VerifiedOffer } from "./types";
 
-type RawOffer = { store: string; item: string; price: string };
+type RawOffer = {
+  store: string;
+  item: string;
+  price: string;
+  normalPrice?: number;
+};
 
 const rawOffers = (mealPlanJson as { verifiedOffers: RawOffer[] }).verifiedOffers;
 

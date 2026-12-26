@@ -13,6 +13,7 @@ import RecipeFilterBar from "./RecipeFilterBar";
 import RecipeSheet from "./RecipeSheet";
 import SyncStatusBadge from "./SyncStatusBadge";
 import ExtraPurchasesBoard from "./ExtraPurchasesBoard";
+import VerifiedOffersBoard from "./VerifiedOffersBoard";
 import WeeklyStaplesBoard from "./WeeklyStaplesBoard";
 import {
   WEEKDAYS,
@@ -53,7 +54,7 @@ import { storeGroupLabel } from "./cheapest-store";
 import { averageNutrition } from "./nutrition";
 import { formatCaKr } from "./price-estimate";
 import { dishMap, plannerDishes, suggestionReason } from "./recipes";
-import { OFFERS_VALID, PLAN_SERVINGS, VERIFIED_OFFERS } from "./offers";
+import { PLAN_SERVINGS } from "./offers";
 import { downloadJson, parseState, saveMadplan } from "./storage";
 import {
   DEFAULT_STORE_IDS,
@@ -355,9 +356,6 @@ export default function MadplanApp() {
     [dishes, health],
   );
   const weekNutrition = useMemo(() => averageNutrition(dishes), [dishes]);
-  const visibleOffers = VERIFIED_OFFERS.filter((offer) =>
-    offer.storeIds.some((id) => state.storeIds.includes(id)),
-  );
   const plannerDishCount = useMemo(
     () => plannerDishes(state.recipes).length,
     [state.recipes],
@@ -1449,46 +1447,7 @@ export default function MadplanApp() {
         />
       </div>
 
-      <details className={`mt-8 ${mp.cardPad}`}>
-        <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-[#2A2722]">
-          Verificerede tilbud i de valgte butikker
-        </summary>
-        <p className="mt-2 text-sm leading-6 text-[#6B645A]">
-          Tilbuddene er tjekket for {OFFERS_VALID}. Butikker uden verificerede
-          tilbud i denne uge vises stadig i vælgeren.
-        </p>
-        {visibleOffers.length === 0 ? (
-          <p className="mt-3 text-sm text-[#6B645A]">
-            Ingen verificerede tilbud for de valgte butikker.
-          </p>
-        ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[28rem] text-left text-sm">
-              <thead>
-                <tr className="border-b border-[#E8E3D9] text-[#8A8175]">
-                  <th className="py-2 pr-3 font-medium">Butik</th>
-                  <th className="py-2 pr-3 font-medium">Vare</th>
-                  <th className="py-2 font-medium">Pris</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleOffers.map((offer) => (
-                  <tr
-                    key={`${offer.store}-${offer.item}`}
-                    className="border-b border-[#F3EFE6] last:border-0"
-                  >
-                    <td className="py-2 pr-3 align-top">{offer.store}</td>
-                    <td className="py-2 pr-3 align-top">{offer.item}</td>
-                    <td className="py-2 align-top font-medium text-[#D96B38]">
-                      {offer.price}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </details>
+      <VerifiedOffersBoard storeIds={state.storeIds} />
 
       {recipeDish ? (
         <RecipeSheet
