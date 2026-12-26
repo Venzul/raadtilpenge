@@ -214,7 +214,7 @@ export default function MadplanApp() {
       <MadplanNav recipeCount={state.recipes.length} />
       <SyncStatusBadge />
 
-      <header className="mb-4">
+      <header className="mb-3">
         <p className="text-sm font-medium text-emerald-800">Familiens madplan</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900">
           Ugens aftensmad
@@ -253,53 +253,11 @@ export default function MadplanApp() {
       </section>
 
       <section className="mb-3 rounded-xl border border-zinc-200 bg-white px-4 py-3">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-sm text-zinc-700">
-            <span className="font-medium text-zinc-900">Butikker: </span>
-            {selectedStoreLabels.length > 0
-              ? selectedStoreLabels.join(", ")
-              : "Ingen valgt"}
-          </p>
-          <button
-            type="button"
-            aria-expanded={storesOpen}
-            onClick={() => setStoresOpen((current) => !current)}
-            className="min-h-11 shrink-0 rounded-md border border-zinc-300 px-3 text-sm font-medium"
-          >
-            {storesOpen ? "Luk" : "Ændr"}
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium text-zinc-900">Travle dage</p>
+          <p className="text-xs text-zinc-500">Hurtig ret på travle dage</p>
         </div>
-        {storesOpen ? (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {STORES.map((store) => {
-              const active = state.storeIds.includes(store.id);
-              return (
-                <button
-                  key={store.id}
-                  type="button"
-                  onClick={() => toggleStore(store.id)}
-                  className={`min-h-11 rounded-full px-3 py-2 text-sm font-medium ${
-                    active
-                      ? "bg-emerald-800 text-white"
-                      : "border border-zinc-300 bg-white text-zinc-800"
-                  }`}
-                >
-                  {store.label}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-      </section>
-
-      <FreezerBoard freezers={state.freezers} onChange={updateFreezers} />
-
-      <section className="mt-4 rounded-xl border border-zinc-200 bg-white px-4 py-3">
-        <p className="text-sm font-medium text-zinc-900">Travle dage</p>
-        <p className="mt-1 text-xs text-zinc-500">
-          Travle dage får hurtige retter på 15–20 minutter eller nem frostmad.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-2 flex flex-wrap gap-2">
           {WEEKDAYS.map((day) => {
             const active = state.busyDays.includes(day.id);
             const note = busyNoteForDay(day.id);
@@ -322,7 +280,7 @@ export default function MadplanApp() {
           })}
         </div>
         {state.busyDays.length > 0 ? (
-          <p className="mt-2 text-xs text-zinc-500">
+          <p className="mt-2 hidden text-xs text-zinc-500 sm:block">
             {state.busyDays
               .map((dayId) => {
                 const label = WEEKDAYS.find((day) => day.id === dayId)?.label;
@@ -360,10 +318,10 @@ export default function MadplanApp() {
                     : "Normal rangering er slået til igen.",
                 );
               }}
-              className={`min-h-11 flex-1 rounded-md px-3 py-2 text-sm font-medium sm:flex-none ${
+              className={`min-h-11 flex-1 rounded-md px-3 py-2 text-sm font-semibold sm:flex-none ${
                 state.emptyFreezerFirst
-                  ? "bg-sky-800 text-white"
-                  : "border border-sky-700 bg-sky-50 text-sky-950"
+                  ? "bg-sky-950 text-white"
+                  : "bg-sky-700 text-white"
               }`}
             >
               Tøm fryseren først
@@ -618,6 +576,48 @@ export default function MadplanApp() {
           ))}
         </ul>
       </section>
+
+      <section className="mt-8 rounded-xl border border-zinc-200 bg-white px-4 py-3">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-sm text-zinc-700">
+            <span className="font-medium text-zinc-900">Butikker: </span>
+            {selectedStoreLabels.length > 0
+              ? selectedStoreLabels.join(", ")
+              : "Ingen valgt"}
+          </p>
+          <button
+            type="button"
+            aria-expanded={storesOpen}
+            onClick={() => setStoresOpen((current) => !current)}
+            className="min-h-11 shrink-0 rounded-md border border-zinc-300 px-3 text-sm font-medium"
+          >
+            {storesOpen ? "Luk" : "Ændr"}
+          </button>
+        </div>
+        {storesOpen ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {STORES.map((store) => {
+              const active = state.storeIds.includes(store.id);
+              return (
+                <button
+                  key={store.id}
+                  type="button"
+                  onClick={() => toggleStore(store.id)}
+                  className={`min-h-11 rounded-full px-3 py-2 text-sm font-medium ${
+                    active
+                      ? "bg-emerald-800 text-white"
+                      : "border border-zinc-300 bg-white text-zinc-800"
+                  }`}
+                >
+                  {store.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </section>
+
+      <FreezerBoard freezers={state.freezers} onChange={updateFreezers} />
 
       <div className="mt-6 flex flex-wrap gap-2">
         <button

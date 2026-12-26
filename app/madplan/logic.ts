@@ -277,10 +277,31 @@ function pickSuggestedDish(
   used: Set<string>,
   remaining: Map<string, number>,
   busy: boolean,
+  emptyFreezerFirst: boolean,
 ): Dish | undefined {
   const unused = ranked.filter((dish) => !used.has(dish.id));
   const usesFreezer = (dish: Dish) =>
     dish.freezerKeys.some((key) => (remaining.get(key) ?? 0) > 0);
+  if (emptyFreezerFirst) {
+    const freezerPool = unused.filter(usesFreezer);
+    const pool = freezerPool.length > 0 ? freezerPool : unused;
+    const scored = pool.map((dish) => ({
+      dish,
+      match: dishFreezerMatch(dish, [], remaining),
+    }));
+    const bestCoverage = Math.max(...scored.map((entry) => entry.match.coverage), 0);
+    const best = scored.filter((entry) => entry.match.coverage === bestCoverage);
+    const fewestMissing = Math.min(
+      ...best.map((entry) => entry.match.missingStoreItems),
+    );
+    const tight = best.filter(
+      (entry) => entry.match.missingStoreItems === fewestMissing,
+    );
+    if (busy) {
+      return tight.find((entry) => isQuickDish(entry.dish))?.dish ?? tight[0]?.dish;
+    }
+    return tight[0]?.dish;
+  }
   if (busy) {
     return (
       unused.find((dish) => isQuickDish(dish) && usesFreezer(dish)) ??
@@ -359,7 +380,13 @@ export function applySuggestions(
 
   for (const day of WEEKDAYS) {
     if (locked.has(day.id) && week[day.id]) continue;
-    const next = pickSuggestedDish(ranked, used, remaining, busy.has(day.id));
+    const next = pickSuggestedDish(
+      ranked,
+      used,
+      remaining,
+      busy.has(day.id),
+      state.emptyFreezerFirst,
+    );
     week[day.id] = next?.id ?? null;
     if (next) {
       used.add(next.id);
