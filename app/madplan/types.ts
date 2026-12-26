@@ -61,6 +61,10 @@ export type Dish = {
   source?: "builtin" | "catalog";
   favorite?: boolean;
   prepMinutes?: number;
+  steps?: string[];
+  notes?: string;
+  link?: string;
+  recipeId?: string;
 };
 
 export const RECIPE_TAGS = [
@@ -143,6 +147,22 @@ export type WeekdayId =
 
 export type WeekPlan = Record<WeekdayId, string | null>;
 
+export type EatenFreezerDecrement = {
+  freezerId: "1" | "2";
+  drawerId: string;
+  itemId: string;
+  qty: number;
+  item: FreezerItem;
+};
+
+export type EatenDayRecord = {
+  dishId: string;
+  decrements: EatenFreezerDecrement[];
+  wasLocked: boolean;
+};
+
+export type EatenRecords = Partial<Record<WeekdayId, EatenDayRecord>>;
+
 export type MadplanState = {
   version: 2;
   storeIds: StoreId[];
@@ -156,6 +176,7 @@ export type MadplanState = {
   recipes: FamilyRecipe[];
   busyDays: WeekdayId[];
   eatenDays: WeekdayId[];
+  eatenRecords: EatenRecords;
   updatedAt?: string;
 };
 
