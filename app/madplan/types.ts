@@ -172,6 +172,14 @@ export type EatenDayRecord = {
 
 export type EatenRecords = Partial<Record<WeekdayId, EatenDayRecord>>;
 
+export type WeeklyStaple = {
+  id: string;
+  name: string;
+  quantity: number;
+  enabled: boolean;
+  customPrice: number | null;
+};
+
 export type MadplanState = {
   version: 2;
   storeIds: StoreId[];
@@ -187,6 +195,7 @@ export type MadplanState = {
   busyDays: WeekdayId[];
   eatenDays: WeekdayId[];
   eatenRecords: EatenRecords;
+  weeklyStaples: WeeklyStaple[];
   updatedAt?: string;
 };
 
@@ -195,9 +204,14 @@ export type BusyDayNote = {
   note: string;
 };
 
+export type ShoppingPriceKind = "offer" | "estimate" | "onhand";
+
 export type ShoppingRow = {
+  id: string;
   name: string;
+  displayName: string;
   amount: string;
+  quantity: number;
   dishIds: string[];
   dishTitles: string[];
   inFreezer: boolean;
@@ -206,7 +220,10 @@ export type ShoppingRow = {
   storeLabel: string;
   priceLabel: string;
   numericPrice: number | null;
+  unitPrice: number | null;
+  priceKind: ShoppingPriceKind;
   staple: boolean;
+  weeklyStaple: boolean;
   cheapestStoreLabel: string;
   cheapestStoreId: StoreId | null;
   cheapestStoreIds: StoreId[];

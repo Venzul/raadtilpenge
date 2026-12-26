@@ -1,5 +1,10 @@
 import type { StoreId, StoreOption } from "./types";
 
+export type StoreFlyer = {
+  releaseLabel: string;
+  flyerUrl: string;
+};
+
 export const STORES: StoreOption[] = [
   { id: "rema1000", label: "Rema 1000" },
   { id: "superbrugsen", label: "SuperBrugsen" },
@@ -17,6 +22,69 @@ export const STORES: StoreOption[] = [
   { id: "brugsen", label: "Brugsen" },
   { id: "abclavpris", label: "ABC Lavpris" },
 ];
+
+export const STORE_FLYERS: Record<StoreId, StoreFlyer> = {
+  rema1000: {
+    releaseLabel: "Ny avis søndag",
+    flyerUrl: "https://rema1000.dk/avis",
+  },
+  superbrugsen: {
+    releaseLabel: "Ny avis fredag",
+    flyerUrl: "https://superbrugsen.coop.dk/avis/",
+  },
+  kvickly: {
+    releaseLabel: "Ny avis fredag",
+    flyerUrl: "https://kvickly.coop.dk/avis/",
+  },
+  netto: {
+    releaseLabel: "Ny avis lørdag",
+    flyerUrl: "https://netto.dk/netto-avisen/",
+  },
+  lidl: {
+    releaseLabel: "Ny avis søndag",
+    flyerUrl: "https://www.lidl.dk/tilbudsavis",
+  },
+  nemlig: {
+    releaseLabel: "Nye tilbud mandag",
+    flyerUrl: "https://www.nemlig.com/tilbud",
+  },
+  foetex: {
+    releaseLabel: "Ny avis fredag",
+    flyerUrl: "https://www.foetex.dk/foetex-avis/",
+  },
+  bilka: {
+    releaseLabel: "Ny avis fredag",
+    flyerUrl: "https://www.bilka.dk/bilkaavisen/",
+  },
+  meny: {
+    releaseLabel: "Ny avis fredag",
+    flyerUrl: "https://meny.dk/ugensavis",
+  },
+  "365discount": {
+    releaseLabel: "Ny avis fredag",
+    flyerUrl: "https://365discount.coop.dk/365avis/",
+  },
+  spar: {
+    releaseLabel: "Ny avis fredag",
+    flyerUrl: "https://spar.dk/ugensavis",
+  },
+  minkobmand: {
+    releaseLabel: "Ny avis fredag",
+    flyerUrl: "https://www.minkobmand.dk/ugensavis",
+  },
+  lovbjerg: {
+    releaseLabel: "Ny avis fredag",
+    flyerUrl: "https://www.lovbjerg.dk/avis/denne-uges-avis",
+  },
+  brugsen: {
+    releaseLabel: "Ny avis fredag",
+    flyerUrl: "https://brugsen.coop.dk/avis/",
+  },
+  abclavpris: {
+    releaseLabel: "Ny avis onsdag",
+    flyerUrl: "https://www.abc-lavpris.dk/",
+  },
+};
 
 export const DEFAULT_STORE_IDS: StoreId[] = [
   "rema1000",
