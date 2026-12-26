@@ -72,7 +72,7 @@ export default function HealthInfo({ title, children }: HealthInfoProps) {
       {open ? (
         <div
           id={panelId}
-          className="mt-1 w-full basis-full rounded-2xl border border-[#CDE8D8] bg-[#ECF7F1] px-3 py-2 text-left text-sm text-[#163d2c]"
+          className="mt-1 w-full max-w-full basis-full overflow-x-hidden rounded-2xl border border-[#CDE8D8] bg-[#ECF7F1] px-3 py-2 text-left text-sm text-[#163d2c]"
         >
           {children}
         </div>

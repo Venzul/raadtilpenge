@@ -1,6 +1,7 @@
 import { DEFAULT_BUSY_DAYS } from "./calendar";
-import { createDefaultState } from "./logic";
+import { DEFAULT_RECIPE_FILTER, createDefaultState } from "./logic";
 import { DEFAULT_PANTRY } from "./pantry-defaults";
+import { isRecipeTag } from "./recipes";
 import type {
   EatenDayRecord,
   EatenFreezerDecrement,
@@ -8,6 +9,8 @@ import type {
   FreezerItem,
   MadplanState,
   PantryShelf,
+  RecipeFilter,
+  RecipeTag,
   WeekdayId,
 } from "./types";
 
@@ -42,6 +45,32 @@ function asPantry(value: unknown): PantryShelf[] {
     return structuredClone(DEFAULT_PANTRY);
   }
   return value as PantryShelf[];
+}
+
+function asRecipeFilter(value: unknown): RecipeFilter {
+  if (!value || typeof value !== "object") {
+    return { ...DEFAULT_RECIPE_FILTER, tags: [] };
+  }
+  const raw = value as Partial<RecipeFilter>;
+  const minHealth =
+    typeof raw.minHealth === "number" && Number.isFinite(raw.minHealth)
+      ? Math.max(0, Math.min(10, Math.round(raw.minHealth)))
+      : 0;
+  const tags = Array.isArray(raw.tags)
+    ? [
+        ...new Set(
+          raw.tags.filter(
+            (tag): tag is RecipeTag => typeof tag === "string" && isRecipeTag(tag),
+          ),
+        ),
+      ]
+    : [];
+  return {
+    minHealth,
+    tags,
+    favoritesOnly: Boolean(raw.favoritesOnly),
+    catalogOnly: Boolean(raw.catalogOnly),
+  };
 }
 
 function isFreezerItem(value: unknown): value is FreezerItem {
@@ -107,6 +136,7 @@ export function withDefaults(state: MadplanState): MadplanState {
   return {
     ...state,
     recipes: Array.isArray(state.recipes) ? state.recipes : [],
+    recipeFilter: asRecipeFilter(state.recipeFilter),
     emptyFreezerFirst: Boolean(state.emptyFreezerFirst),
     busyDays: asWeekdays(state.busyDays, DEFAULT_BUSY_DAYS),
     eatenDays: asWeekdays(state.eatenDays, []),
