@@ -19,6 +19,9 @@ import BetaToggle from "./BetaToggle";
 import DayMoveControls from "./DayMoveControls";
 import DishHealthBadge from "./DishHealthBadge";
 import FreezerBoard from "./FreezerBoard";
+import FridgeBoard from "./FridgeBoard";
+import ShareWeekMenu from "./ShareWeekMenu";
+import WeekBudget from "./WeekBudget";
 import HealthInfo, { NutritionGrid } from "./HealthInfo";
 import OnlineCartPanel from "./OnlineCartPanel";
 import PantryBoard from "./PantryBoard";
@@ -58,6 +61,7 @@ import {
   retterQuery,
   selectedDishes,
   setPlanDays,
+  adaptPlanToBudget,
   shoppingListPlainText,
   shoppingTotals,
   suggestionSlotsNeeded,
@@ -68,6 +72,10 @@ import { storeGroupLabel } from "./cheapest-store";
 import { averageNutrition } from "./nutrition";
 import { formatCaKr } from "./price-estimate";
 import { dishMap, plannerDishes, suggestionReason } from "./recipes";
+import { dishFridgeMatches, fridgeBadgeText } from "./fridge";
+import { weekShareDays } from "./share-week";
+import { DEFAULT_WEEKLY_BUDGET_DKK, asWeeklyBudgetDkk } from "./budget";
+import type { DishRating } from "./types";
 import { PLAN_SERVINGS } from "./offers";
 import { downloadJson, parseState, saveMadplan } from "./storage";
 import {
@@ -179,6 +187,8 @@ function ShoppingListItem({
                   ? "bg-[#EBF6FA] text-[#1E6B87]"
                   : row.freezerNote === "Har på tørlager"
                     ? "bg-[#FDF5E6] text-[#9A5B13]"
+                    : row.freezerNote === "Har i køleskabet (brug snart)"
+                      ? "bg-[#ECF7F1] text-[#1E7A56]"
                     : row.freezerNote === "Delvist i fryseren" ||
                         row.freezerNote === "Delvist på tørlager"
                       ? "bg-[#F3EEF8] text-[#5B3D86]"
@@ -289,6 +299,7 @@ export default function MadplanApp() {
   const [weekHealthOpen, setWeekHealthOpen] = useState(false);
   const [thawOpen, setThawOpen] = useState(true);
   const [cartOpen, setCartOpen] = useState(false);
+  const [budgetMessage, setBudgetMessage] = useState<string | null>(null);
   const [recipeDay, setRecipeDay] = useState<WeekdayId | null>(null);
   const [desktopDrag, setDesktopDrag] = useState(false);
   const [dragDay, setDragDay] = useState<WeekdayId | null>(null);
@@ -379,6 +390,7 @@ export default function MadplanApp() {
               betaMode: true,
               doublePortionDays: state.doublePortionDays,
               dayServings: state.dayServings,
+              fridgeUseSoon: state.fridgeUseSoon,
             }
           : {},
       ),
@@ -395,6 +407,7 @@ export default function MadplanApp() {
       betaMode,
       state.doublePortionDays,
       state.dayServings,
+      state.fridgeUseSoon,
     ],
   );
   const totals = useMemo(() => shoppingTotals(rows), [rows]);
@@ -429,6 +442,13 @@ export default function MadplanApp() {
         state.emptyFreezerFirst,
         state.pantry,
         recipeFilter,
+        betaMode
+          ? {
+              fridgeUseSoon: state.fridgeUseSoon,
+              dishRatings: state.dishRatings,
+              recentlyEatenDishIds: state.recentlyEatenDishIds,
+            }
+          : undefined,
       ),
     [
       state.freezers,
@@ -438,6 +458,10 @@ export default function MadplanApp() {
       state.emptyFreezerFirst,
       state.pantry,
       recipeFilter,
+      betaMode,
+      state.fridgeUseSoon,
+      state.dishRatings,
+      state.recentlyEatenDishIds,
     ],
   );
   const extraSuggestions = useMemo(
@@ -456,6 +480,15 @@ export default function MadplanApp() {
         state.recipes,
         state.emptyFreezerFirst,
         state.pantry,
+        undefined,
+        betaMode
+          ? {
+              fridgeUseSoon: state.fridgeUseSoon,
+              dishRatings: state.dishRatings,
+              recentlyEatenDishIds: state.recentlyEatenDishIds,
+              keepAvoidDishes: true,
+            }
+          : undefined,
       ),
     [
       state.freezers,
@@ -463,6 +496,10 @@ export default function MadplanApp() {
       state.recipes,
       state.emptyFreezerFirst,
       state.pantry,
+      betaMode,
+      state.fridgeUseSoon,
+      state.dishRatings,
+      state.recentlyEatenDishIds,
     ],
   );
   const selectedStoreLabels = STORES.filter((store) =>
@@ -621,6 +658,43 @@ export default function MadplanApp() {
   function updatePantry(pantry: MadplanState["pantry"]) {
     const next = { ...state, pantry, recipeFilter };
     persist(next.autoRefresh ? applySuggestions(next, false) : next);
+  }
+
+  function updateFridgeUseSoon(fridgeUseSoon: MadplanState["fridgeUseSoon"]) {
+    const next = { ...state, fridgeUseSoon, recipeFilter };
+    persist(next.autoRefresh ? applySuggestions(next, false) : next);
+  }
+
+  function setDishRating(dishId: string, rating: DishRating | null) {
+    const dishRatings = { ...(state.dishRatings ?? {}) };
+    if (!rating || dishRatings[dishId] === rating) delete dishRatings[dishId];
+    else dishRatings[dishId] = rating;
+    persist({ ...state, dishRatings, recipeFilter }, false);
+  }
+
+  function toggleWeeklyBudget() {
+    const weeklyBudgetDkk =
+      typeof state.weeklyBudgetDkk === "number" ? null : DEFAULT_WEEKLY_BUDGET_DKK;
+    persist({ ...state, weeklyBudgetDkk, recipeFilter }, false);
+    setBudgetMessage(null);
+  }
+
+  function updateWeeklyBudget(value: number) {
+    persist(
+      {
+        ...state,
+        weeklyBudgetDkk: asWeeklyBudgetDkk(value) ?? DEFAULT_WEEKLY_BUDGET_DKK,
+        recipeFilter,
+      },
+      false,
+    );
+  }
+
+  function adaptToBudget() {
+    const result = adaptPlanToBudget({ ...state, recipeFilter });
+    persist(result.state);
+    setBudgetMessage(result.message);
+    showToast(result.message);
   }
 
   function updateWeeklyStaples(weeklyStaples: WeeklyStaple[]) {
@@ -784,7 +858,9 @@ export default function MadplanApp() {
       {betaMode ? (
         <p className="mb-4 rounded-2xl border border-[#CDE8D8] bg-[#ECF7F1] px-3 py-2 text-xs leading-5 text-[#1E7A56]">
           Beta er slået til: dobbeltportioner, tø-op-huskeliste, sammenlagte
-          ugevarer, indkøbsgrupper, kuverter pr. dag og Nemlig/BilkaToGo.
+          ugevarer, indkøbsgrupper, kuverter pr. dag, Nemlig/BilkaToGo,
+          brug-snart-køleskab, vurderinger, madlavningstilstand, ugebudget og
+          deling af ugeplanen.
         </p>
       ) : null}
 
@@ -1015,6 +1091,37 @@ export default function MadplanApp() {
             </p>
           </div>
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+            {betaMode ? (
+              <ShareWeekMenu
+                weekNumber={weekInfo.weekNumber}
+                days={weekShareDays(
+                  state.week,
+                  plannedDays,
+                  dishesById,
+                  weekInfo,
+                  Object.fromEntries(
+                    plannedDays.flatMap((day) => {
+                      const leftoverFrom = leftoverSourceDay(
+                        day.id,
+                        state.week,
+                        state.doublePortionDays,
+                        planDays,
+                      );
+                      const leftoverDishId = leftoverFrom
+                        ? state.week[leftoverFrom]
+                        : null;
+                      const leftoverDish = leftoverDishId
+                        ? dishesById.get(leftoverDishId)
+                        : null;
+                      return leftoverFrom && leftoverDish
+                        ? [[day.id, leftoverTitle(leftoverFrom, leftoverDish.title)]]
+                        : [];
+                    }),
+                  ),
+                )}
+                onCopied={() => showToast("Ugeoversigten er kopieret.")}
+              />
+            ) : null}
             <button
               type="button"
               aria-pressed={state.emptyFreezerFirst}
@@ -1325,6 +1432,23 @@ export default function MadplanApp() {
                             Hurtig ret
                           </span>
                         ) : null}
+                        {betaMode && dish && state.dishRatings?.[dish.id] === "hit" ? (
+                          <span className="rounded-full bg-[#ECF7F1] px-2 py-0.5 font-medium text-[#1E7A56]">
+                            Børnefavorit
+                          </span>
+                        ) : null}
+                        {betaMode && dish
+                          ? (() => {
+                              const fridgeText = fridgeBadgeText(
+                                dishFridgeMatches(dish, state.fridgeUseSoon ?? []),
+                              );
+                              return fridgeText ? (
+                                <span className="rounded-full bg-[#ECF7F1] px-2 py-0.5 font-medium text-[#1E7A56]">
+                                  {fridgeText}
+                                </span>
+                              ) : null;
+                            })()
+                          : null}
                         {dish ? <DishHealthBadge dish={dish} /> : null}
                         <span className="ml-auto text-[#1E7A56]">Se opskrift ›</span>
                       </div>
@@ -1408,7 +1532,7 @@ export default function MadplanApp() {
                 </div>
 
                 <div
-                  className="flex flex-nowrap items-center gap-2 border-t border-[#E8E3D9] bg-[#FAF8F3] px-3 py-2"
+                  className="flex flex-wrap items-center gap-2 border-t border-[#E8E3D9] bg-[#FAF8F3] px-3 py-2"
                   onClick={(event) => event.stopPropagation()}
                 >
                   {dish || isLeftover ? (
@@ -1427,7 +1551,8 @@ export default function MadplanApp() {
                     >
                       {eaten ? "Spist ✓" : "Markér spist"}
                     </button>
-                  ) : (
+                  ) : null}
+                  {dish || isLeftover ? null : (
                     <span className="min-h-11 shrink-0 px-1 text-xs text-[#8A8175]">
                       Vælg en ret
                     </span>
@@ -1439,6 +1564,44 @@ export default function MadplanApp() {
                     onMove={(to) => moveDish(day.id, to)}
                   />
                 </div>
+                {betaMode && eaten && (dish || leftoverDish) ? (
+                  <div
+                    className="flex flex-wrap gap-2 border-t border-[#E8E3D9] bg-[#FAF8F3] px-3 py-2"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    {(
+                      [
+                        ["hit", "Hit hos børnene"],
+                        ["ok", "Ok"],
+                        ["avoid", "Ikke igen"],
+                      ] as const
+                    ).map(([id, label]) => {
+                      const ratedId = (leftoverDish ?? dish)?.id;
+                      const active = ratedId
+                        ? state.dishRatings?.[ratedId] === id
+                        : false;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            if (ratedId) setDishRating(ratedId, id);
+                          }}
+                          className={`min-h-11 rounded-xl px-3 text-xs font-semibold ${
+                            active
+                              ? id === "avoid"
+                                ? "bg-[#D96B38] text-white"
+                                : "bg-[#1E7A56] text-white"
+                              : "border border-[#E8E3D9] bg-white text-[#5C564C]"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
               </article>
             );
           })}
@@ -1529,7 +1692,11 @@ export default function MadplanApp() {
             <p className="mt-1 text-sm leading-6 text-[#6B645A]">
               {formatKr(totals.saved)} sparet via fryser og tørlager (
               {totals.freezerCount} frostvarer, {totals.pantryCount}{" "}
-              tørlagervarer).
+              tørlagervarer
+              {betaMode && (totals.fridgeCount ?? 0) > 0
+                ? `, ${totals.fridgeCount} køleskabsvarer`
+                : ""}
+              ).
             </p>
           </div>
           <div className={`${mp.cardPad} bg-[#ECF7F1]`}>
@@ -1558,6 +1725,21 @@ export default function MadplanApp() {
             <p className="mt-1 text-sm leading-6 text-[#3F6B56]">{health.summary}</p>
           </div>
         </div>
+
+        {betaMode ? (
+          <WeekBudget
+            buyTotal={totals.buyTotal}
+            budget={
+              typeof state.weeklyBudgetDkk === "number"
+                ? state.weeklyBudgetDkk
+                : null
+            }
+            adaptMessage={budgetMessage}
+            onToggle={toggleWeeklyBudget}
+            onChange={updateWeeklyBudget}
+            onAdapt={adaptToBudget}
+          />
+        ) : null}
 
         {betaMode ? (
           <div className="mt-3 grid grid-cols-3 gap-1 rounded-full border border-[#E8E3D9] bg-white p-1">
@@ -1721,7 +1903,9 @@ export default function MadplanApp() {
             >
               <span>
                 <span className="block text-sm font-semibold text-[#2A2722]">
-                  Har allerede (fryser & tørlager)
+                  {betaMode
+                    ? "Har allerede (fryser, tørlager & køleskab)"
+                    : "Har allerede (fryser & tørlager)"}
                 </span>
                 <span className="block text-xs text-[#6B645A]">
                   {onHandRows.length} varer I ikke behøver at købe
@@ -1759,6 +1943,12 @@ export default function MadplanApp() {
         </div>
       </section>
 
+      {betaMode ? (
+        <FridgeBoard
+          items={state.fridgeUseSoon ?? []}
+          onChange={updateFridgeUseSoon}
+        />
+      ) : null}
       <FreezerBoard freezers={state.freezers} onChange={updateFreezers} />
       <PantryBoard pantry={state.pantry} onChange={updatePantry} />
 
@@ -1830,6 +2020,8 @@ export default function MadplanApp() {
                 )
               : 1
           }
+          betaMode={betaMode}
+          fridgeUseSoon={betaMode ? state.fridgeUseSoon ?? [] : []}
         />
       ) : null}
 

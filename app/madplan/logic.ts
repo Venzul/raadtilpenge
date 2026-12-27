@@ -36,15 +36,18 @@ import type {
   EatenFreezerDecrement,
   EatenRecords,
   DayServingsMap,
+  DishRatings,
   ExtraPurchase,
   FamilyRecipe,
   FreezerItem,
   FreezerUnit,
+  FridgeUseSoonItem,
   HealthReport,
   MadplanState,
   PantryItem,
   PantryShelf,
   RecipeFilter,
+  RecentlyEatenDish,
   ShoppingGroupBy,
   ShoppingRow,
   StoreId,
@@ -59,6 +62,16 @@ import {
   scaleAmountText,
   groupShoppingRows,
 } from "./beta";
+import {
+  FRIDGE_ON_HAND_NOTE,
+  dishFridgeMatches,
+  matchingFridgeItems,
+} from "./fridge";
+import {
+  forgetRecentlyEaten,
+  recentlyEatenDishIdSet,
+  recordRecentlyEaten,
+} from "./ratings";
 
 export const DEFAULT_PLAN_DAYS = 7;
 
@@ -249,6 +262,10 @@ export function createDefaultState(): MadplanState {
     doublePortionDays: [],
     dayServings: {},
     shoppingGroupBy: "standard",
+    fridgeUseSoon: [],
+    dishRatings: {},
+    recentlyEatenDishIds: [],
+    weeklyBudgetDkk: null,
   };
   return applySuggestions(state, false);
 }
@@ -352,6 +369,41 @@ export function freezerUsageLabel(count: number): string {
   return `Bruger ${count} fryservarer`;
 }
 
+export type BetaRankOptions = {
+  fridgeUseSoon?: FridgeUseSoonItem[];
+  dishRatings?: DishRatings;
+  recentlyEatenDishIds?: RecentlyEatenDish[];
+  keepAvoidDishes?: boolean;
+};
+
+export function betaRankFromState(
+  state: MadplanState,
+): BetaRankOptions | undefined {
+  if (!state.betaMode) return undefined;
+  return {
+    fridgeUseSoon: state.fridgeUseSoon ?? [],
+    dishRatings: state.dishRatings ?? {},
+    recentlyEatenDishIds: state.recentlyEatenDishIds ?? [],
+  };
+}
+
+function betaScoreAdjust(dish: Dish, betaRank?: BetaRankOptions): number {
+  if (!betaRank) return 0;
+  let score = 0;
+  const fridgeHits = dishFridgeMatches(dish, betaRank.fridgeUseSoon ?? []);
+  for (const item of fridgeHits) {
+    score += item.urgency === "today" || item.daysLeft === 0 ? 70 : 50;
+  }
+  const rating = betaRank.dishRatings?.[dish.id];
+  if (rating === "hit") score += 28;
+  if (rating === "ok") score += 4;
+  if (rating === "avoid") score -= 200;
+  if (recentlyEatenDishIdSet(betaRank.recentlyEatenDishIds ?? []).has(dish.id)) {
+    score -= 80;
+  }
+  return score;
+}
+
 function dishScore(
   dish: Dish,
   remaining: Map<string, number>,
@@ -360,6 +412,7 @@ function dishScore(
   emptyFreezerFirst = false,
   pantry: PantryShelf[] = [],
   pantryItems: PantryItem[] = pantryItemsInStock(pantry),
+  betaRank?: BetaRankOptions,
 ): number {
   const match = dishFreezerMatch(dish, [], remaining, pantry, pantryItems);
   const pantryHits = dishPantryMatchCount(
@@ -370,6 +423,7 @@ function dishScore(
   const offerHits = dish.offerStoreIds.filter((id) => storeIds.includes(id)).length;
   const catalogBoost = dish.source === "catalog" ? (dish.favorite ? 18 : 10) : 0;
   const taste = tasteScoreFromWeights(dish, weights);
+  const betaAdjust = betaScoreAdjust(dish, betaRank);
   if (emptyFreezerFirst) {
     const catalogFreezerBoost =
       dish.source === "catalog" && match.matchedCount > 0
@@ -386,7 +440,8 @@ function dishScore(
       match.missingStoreItems * 16 +
       catalogFreezerBoost +
       taste +
-      dish.health.vegetables / 20
+      dish.health.vegetables / 20 +
+      betaAdjust
     );
   }
   return (
@@ -395,7 +450,8 @@ function dishScore(
     offerHits * 4 +
     dish.health.vegetables / 10 +
     taste * 3 +
-    catalogBoost
+    catalogBoost +
+    betaAdjust
   );
 }
 
@@ -413,6 +469,7 @@ export function rankedDishes(
   emptyFreezerFirst = false,
   pantry: PantryShelf[] = [],
   recipeFilter: RecipeFilter = DEFAULT_RECIPE_FILTER,
+  betaRank?: BetaRankOptions,
 ): Dish[] {
   const remaining = remainingFreezer(freezers);
   const weights = tasteWeights(recipes);
@@ -436,6 +493,7 @@ export function rankedDishes(
         emptyFreezerFirst,
         pantry,
         pantryItems,
+        betaRank,
       ),
       freezerHits: dishFreezerMatch(
         entry.dish,
@@ -451,13 +509,18 @@ export function rankedDishes(
       return a.dish.title.localeCompare(b.dish.title, "da");
     });
   if (ranked.length === 0) return [];
-  const dishes = ranked.map((entry) => entry.dish);
+  const preferred =
+    betaRank && !betaRank.keepAvoidDishes
+      ? ranked.filter((entry) => betaRank.dishRatings?.[entry.dish.id] !== "avoid")
+      : ranked;
+  const usable = preferred.length > 0 ? preferred : ranked;
+  const dishes = usable.map((entry) => entry.dish);
   if (!emptyFreezerFirst) return rotateDishes(dishes, seed);
 
-  const freezerHeavy = ranked
+  const freezerHeavy = usable
     .filter((entry) => entry.freezerHits > 0)
     .map((entry) => entry.dish);
-  const rest = ranked
+  const rest = usable
     .filter((entry) => entry.freezerHits === 0)
     .map((entry) => entry.dish);
   if (freezerHeavy.length === 0) return rotateDishes(dishes, seed);
@@ -625,6 +688,9 @@ export function eatPlannedDish(
     lockedDays: state.lockedDays.includes(dayId)
       ? state.lockedDays
       : [...state.lockedDays, dayId],
+    recentlyEatenDishIds: state.betaMode
+      ? recordRecentlyEaten(state.recentlyEatenDishIds ?? [], dish.id)
+      : state.recentlyEatenDishIds,
   };
 }
 
@@ -693,6 +759,7 @@ export function uneatPlannedDish(
   const eatenRecords: EatenRecords = { ...(state.eatenRecords ?? {}) };
   delete eatenRecords[dayId];
 
+  const dishId = record?.dishId ?? state.week[dayId];
   return {
     ...state,
     freezers: record
@@ -704,6 +771,10 @@ export function uneatPlannedDish(
       record && !record.wasLocked
         ? state.lockedDays.filter((id) => id !== dayId)
         : state.lockedDays,
+    recentlyEatenDishIds:
+      state.betaMode && dishId
+        ? forgetRecentlyEaten(state.recentlyEatenDishIds ?? [], dishId)
+        : state.recentlyEatenDishIds,
   };
 }
 
@@ -720,6 +791,7 @@ export function applySuggestions(
     state.emptyFreezerFirst,
     state.pantry ?? [],
     state.recipeFilter ?? DEFAULT_RECIPE_FILTER,
+    betaRankFromState(state),
   );
   const dishes = dishMap(state.recipes);
   const locked = new Set([...(state.lockedDays ?? []), ...(state.eatenDays ?? [])]);
@@ -802,7 +874,9 @@ export function selectedDishes(
 
 function isFullyOnHand(row: ShoppingRow): boolean {
   return (
-    row.freezerNote === "Har i fryseren" || row.freezerNote === "Har på tørlager"
+    row.freezerNote === "Har i fryseren" ||
+    row.freezerNote === "Har på tørlager" ||
+    row.freezerNote === FRIDGE_ON_HAND_NOTE
   );
 }
 
@@ -817,9 +891,11 @@ function isActiveBuyRow(row: ShoppingRow): boolean {
 function shoppingNote(
   inFreezer: boolean,
   pantryCoverage: "full" | "partial" | "none",
+  inFridge = false,
 ): string {
   if (inFreezer) return "Har i fryseren";
   if (pantryCoverage === "full") return "Har på tørlager";
+  if (inFridge) return FRIDGE_ON_HAND_NOTE;
   if (pantryCoverage === "partial") return "Delvist på tørlager";
   return "Skal købes";
 }
@@ -978,6 +1054,7 @@ export type ShoppingBuildOptions = {
   betaMode?: boolean;
   doublePortionDays?: WeekdayId[];
   dayServings?: DayServingsMap;
+  fridgeUseSoon?: FridgeUseSoonItem[];
 };
 
 function consumeFreezerKeys(
@@ -1052,6 +1129,7 @@ export function buildShoppingRows(
   const rows = new Map<string, ShoppingRow>();
   const omitted = new Set(omittedShoppingKeys);
   const betaOn = Boolean(options.betaMode);
+  const fridgeItems = betaOn ? options.fridgeUseSoon ?? [] : [];
   const clampedDays = clampPlanDays(planDays);
   const leftoverDays = new Set(
     betaOn
@@ -1100,8 +1178,12 @@ export function buildShoppingRows(
         ? "none"
         : ingredientPantryCoverage(ingredient.name, pantry);
       const inPantry = pantryCoverage === "full";
-      const note = shoppingNote(inFreezer, pantryCoverage);
-      const onHand = inFreezer || inPantry;
+      const inFridge =
+        !inFreezer &&
+        !inPantry &&
+        matchingFridgeItems(ingredient.name, fridgeItems).length > 0;
+      const note = shoppingNote(inFreezer, pantryCoverage, inFridge);
+      const onHand = inFreezer || inPantry || inFridge;
       const baseQuantity = ingredientBuyQuantity(ingredient);
       const quantity = betaOn
         ? roundScaledQuantity(baseQuantity * scale)
@@ -1142,7 +1224,9 @@ export function buildShoppingRows(
             ? "Har i fryseren"
             : inPantry
               ? "Har på tørlager"
-              : "",
+              : inFridge
+                ? FRIDGE_ON_HAND_NOTE
+                : "",
         });
         if (!onHand) priceBuyRow(row, storeIds, null, betaOn);
         else applyDealToRow(row, storeIds);
@@ -1161,6 +1245,10 @@ export function buildShoppingRows(
       if (!existing.dayIds.includes(day.id)) {
         existing.dayIds.push(day.id);
       }
+      const existingOnHand =
+        existing.freezerNote === "Har i fryseren" ||
+        existing.freezerNote === "Har på tørlager" ||
+        existing.freezerNote === FRIDGE_ON_HAND_NOTE;
       if (existing.inFreezer !== inFreezer) {
         existing.inFreezer = false;
         existing.inPantry = false;
@@ -1170,7 +1258,14 @@ export function buildShoppingRows(
         existing.inPantry = false;
         existing.freezerNote = "Delvist på tørlager";
         priceBuyRow(existing, storeIds, null, betaOn);
-      } else if (!inFreezer && !inPantry) {
+      } else if (
+        existingOnHand &&
+        existing.freezerNote === FRIDGE_ON_HAND_NOTE &&
+        !inFridge
+      ) {
+        existing.freezerNote = "Skal købes";
+        priceBuyRow(existing, storeIds, null, betaOn);
+      } else if (!inFreezer && !inPantry && !inFridge) {
         priceBuyRow(existing, storeIds, null, betaOn);
       }
     }
@@ -1254,6 +1349,7 @@ export function shoppingTotals(rows: ShoppingRow[]) {
   const toBuy = rows.filter(isActiveBuyRow);
   const fromFreezer = rows.filter((row) => row.freezerNote === "Har i fryseren");
   const fromPantry = rows.filter((row) => row.freezerNote === "Har på tørlager");
+  const fromFridge = rows.filter((row) => row.freezerNote === FRIDGE_ON_HAND_NOTE);
   const recipeRows = toBuy.filter(
     (row) => !row.weeklyStaple && !row.extraPurchase,
   );
@@ -1281,19 +1377,25 @@ export function shoppingTotals(rows: ShoppingRow[]) {
     (sum, row) => sum + (row.numericPrice || estimateGroceryPrice(row.name) || 18),
     0,
   );
+  const savedFridge = fromFridge.reduce(
+    (sum, row) => sum + (row.numericPrice || estimateGroceryPrice(row.name) || 12),
+    0,
+  );
   return {
     buyCount: toBuy.length,
     freezerCount: fromFreezer.length,
     pantryCount: fromPantry.length,
+    fridgeCount: fromFridge.length,
     buyTotal,
     offerTotal,
     estimateTotal,
     recipeTotal,
     weeklyTotal,
     extraTotal,
-    saved: savedFreezer + savedPantry,
+    saved: savedFreezer + savedPantry + savedFridge,
     savedFreezer,
     savedPantry,
+    savedFridge,
   };
 }
 
@@ -1550,4 +1652,169 @@ export function weekFromDishIds(ids: Array<string | null>): WeekPlan {
 
 export function retterQuery(week: WeekPlan): string {
   return WEEKDAYS.map((day) => week[day.id] ?? "").join(",");
+}
+
+function shoppingOptionsForState(state: MadplanState): ShoppingBuildOptions {
+  if (!state.betaMode) return {};
+  return {
+    betaMode: true,
+    doublePortionDays: state.doublePortionDays,
+    dayServings: state.dayServings,
+    fridgeUseSoon: state.fridgeUseSoon ?? [],
+  };
+}
+
+export function shoppingRowsForState(state: MadplanState): ShoppingRow[] {
+  return buildShoppingRows(
+    state.week,
+    state.freezers,
+    state.storeIds,
+    state.recipes,
+    state.pantry,
+    state.weeklyStaples,
+    state.planDays,
+    state.extraPurchases,
+    state.omittedShoppingKeys,
+    shoppingOptionsForState(state),
+  );
+}
+
+export type BudgetAdaptResult = {
+  state: MadplanState;
+  swappedDays: WeekdayId[];
+  startTotal: number;
+  endTotal: number;
+  reachedTarget: boolean;
+  message: string;
+};
+
+export function adaptPlanToBudget(state: MadplanState): BudgetAdaptResult {
+  const budget = state.weeklyBudgetDkk;
+  const startRows = shoppingRowsForState(state);
+  const startTotal = shoppingTotals(startRows).buyTotal;
+  if (typeof budget !== "number") {
+    return {
+      state,
+      swappedDays: [],
+      startTotal,
+      endTotal: startTotal,
+      reachedTarget: true,
+      message: "Sæt først et ugebudget.",
+    };
+  }
+  if (startTotal <= budget) {
+    return {
+      state,
+      swappedDays: [],
+      startTotal,
+      endTotal: startTotal,
+      reachedTarget: true,
+      message: `Planen er allerede inden for budgettet på ${budget} kr.`,
+    };
+  }
+
+  const ranked = rankedDishes(
+    state.freezers,
+    state.storeIds,
+    state.suggestionSeed,
+    state.recipes,
+    true,
+    state.pantry ?? [],
+    state.recipeFilter ?? DEFAULT_RECIPE_FILTER,
+    betaRankFromState(state),
+  );
+  const leftoverDays = new Set(
+    leftoverDayIds(state.week, state.doublePortionDays, state.planDays),
+  );
+  const locked = new Set([
+    ...(state.lockedDays ?? []),
+    ...(state.eatenDays ?? []),
+  ]);
+
+  let next = { ...state, week: { ...state.week } };
+  let currentTotal = startTotal;
+  const swappedDays: WeekdayId[] = [];
+
+  for (let pass = 0; pass < 12 && currentTotal > budget; pass += 1) {
+    const rows = shoppingRowsForState(next);
+    const costs = dayBuyCosts(next.week, rows, next.planDays);
+    const candidates = activeWeekdays(next.planDays)
+      .map((day) => day.id)
+      .filter(
+        (dayId) =>
+          Boolean(next.week[dayId]) &&
+          !locked.has(dayId) &&
+          !leftoverDays.has(dayId) &&
+          !(next.eatenDays ?? []).includes(dayId),
+      )
+      .sort((a, b) => (costs[b] ?? 0) - (costs[a] ?? 0));
+
+    let improved = false;
+    for (const dayId of candidates) {
+      const currentDishId = next.week[dayId];
+      const used = new Set(
+        activeWeekdays(next.planDays)
+          .map((day) => next.week[day.id])
+          .filter((id): id is string => Boolean(id) && id !== currentDishId),
+      );
+      const pool = ranked.filter((dish) => {
+        if (used.has(dish.id) || dish.id === currentDishId) return false;
+        if (next.dishRatings?.[dish.id] === "avoid") return false;
+        const freezerHit = dish.freezerKeys.some((key) =>
+          allFreezerItems(next.freezers).some(
+            (item) => item.freezerKey === key && item.qty > 0,
+          ),
+        );
+        const offerHit = dish.offerStoreIds.some((id) =>
+          next.storeIds.includes(id),
+        );
+        return freezerHit || offerHit || dish.estimatedCost <= 60;
+      });
+      const cheaperFirst = [...pool].sort(
+        (a, b) => a.estimatedCost - b.estimatedCost,
+      );
+
+      let bestDish: Dish | null = null;
+      let bestTotal = currentTotal;
+      for (const dish of cheaperFirst.slice(0, 18)) {
+        const trialWeek = { ...next.week, [dayId]: dish.id };
+        const trialTotal = shoppingTotals(
+          shoppingRowsForState({ ...next, week: trialWeek }),
+        ).buyTotal;
+        if (trialTotal < bestTotal) {
+          bestTotal = trialTotal;
+          bestDish = dish;
+        }
+      }
+      if (bestDish && bestTotal < currentTotal) {
+        next = { ...next, week: { ...next.week, [dayId]: bestDish.id } };
+        currentTotal = bestTotal;
+        if (!swappedDays.includes(dayId)) swappedDays.push(dayId);
+        improved = true;
+        break;
+      }
+    }
+    if (!improved) break;
+  }
+
+  const reachedTarget = currentTotal <= budget;
+  const swappedLabels = swappedDays
+    .map((dayId) => WEEKDAYS.find((day) => day.id === dayId)?.label ?? dayId)
+    .join(", ");
+  const message = reachedTarget
+    ? swappedDays.length > 0
+      ? `Tilpasset til budget: ${Math.round(startTotal)} kr → ${Math.round(currentTotal)} kr ved at skifte ${swappedLabels}.`
+      : `Planen er inden for budgettet på ${budget} kr.`
+    : swappedDays.length > 0
+      ? `Kunne ikke komme under ${budget} kr. Totalen faldt fra ${Math.round(startTotal)} kr til ${Math.round(currentTotal)} kr efter at skifte ${swappedLabels}.`
+      : `Kunne ikke sænke indkøbet under ${budget} kr. Nuværende total er ${Math.round(currentTotal)} kr. Lås færre dage op, eller hæv budgettet.`;
+
+  return {
+    state: next,
+    swappedDays,
+    startTotal,
+    endTotal: currentTotal,
+    reachedTarget,
+    message,
+  };
 }
