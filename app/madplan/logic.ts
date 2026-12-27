@@ -74,11 +74,39 @@ import {
 } from "./ratings";
 
 export const DEFAULT_PLAN_DAYS = 7;
+export const DEFAULT_HOUSEHOLD_SIZE = 4;
+export const MIN_HOUSEHOLD_SIZE = 1;
+export const MAX_HOUSEHOLD_SIZE = 12;
+/** Recipes in this planner are authored for 4 people. */
+export const RECIPE_BASE_SERVINGS = 4;
 
 export function clampPlanDays(value: unknown): number {
   const parsed = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(parsed)) return DEFAULT_PLAN_DAYS;
   return Math.max(1, Math.min(7, Math.round(parsed)));
+}
+
+export function clampHouseholdSize(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(parsed)) return DEFAULT_HOUSEHOLD_SIZE;
+  return Math.max(
+    MIN_HOUSEHOLD_SIZE,
+    Math.min(MAX_HOUSEHOLD_SIZE, Math.round(parsed)),
+  );
+}
+
+export function householdServingsText(size: unknown): string {
+  const count = clampHouseholdSize(size);
+  return count === 1 ? "1 person" : `${count} personer`;
+}
+
+export function recipeServingsLabel(servings: number): string {
+  const count = Math.max(1, Math.round(servings));
+  return count === 1 ? "Til 1 person" : `Til ${count} personer`;
+}
+
+export function householdCookScale(householdSize: unknown): number {
+  return clampHouseholdSize(householdSize) / RECIPE_BASE_SERVINGS;
 }
 
 export function activeWeekdays(planDays: unknown = DEFAULT_PLAN_DAYS) {
@@ -277,6 +305,7 @@ export function createDefaultState(): MadplanState {
     extraPurchases: [],
     planDays: DEFAULT_PLAN_DAYS,
     omittedShoppingKeys: [],
+    householdSize: DEFAULT_HOUSEHOLD_SIZE,
     betaMode: false,
     doublePortionDays: [],
     dayServings: {},
@@ -924,6 +953,13 @@ export function setPlanDays(state: MadplanState, planDays: number): MadplanState
   return fillEmptyPlanDays(next);
 }
 
+export function setHouseholdSize(
+  state: MadplanState,
+  householdSize: number,
+): MadplanState {
+  return { ...state, householdSize: clampHouseholdSize(householdSize) };
+}
+
 export function selectedDishIds(
   week: WeekPlan,
   planDays: unknown = DEFAULT_PLAN_DAYS,
@@ -1127,6 +1163,7 @@ export type ShoppingBuildOptions = {
   doublePortionDays?: WeekdayId[];
   dayServings?: DayServingsMap;
   fridgeUseSoon?: FridgeUseSoonItem[];
+  householdSize?: number;
 };
 
 function consumeFreezerKeys(
@@ -1201,6 +1238,8 @@ export function buildShoppingRows(
   const rows = new Map<string, ShoppingRow>();
   const omitted = new Set(omittedShoppingKeys);
   const betaOn = Boolean(options.betaMode);
+  const householdSize = clampHouseholdSize(options.householdSize);
+  const householdScale = householdCookScale(householdSize);
   const fridgeItems = betaOn ? options.fridgeUseSoon ?? [] : [];
   const clampedDays = clampPlanDays(planDays);
   const leftoverDays = new Set(
@@ -1222,9 +1261,11 @@ export function buildShoppingRows(
           options.doublePortionDays,
           options.dayServings,
           clampedDays,
+          householdSize,
         )
-      : 1;
+      : householdScale;
     if (scale <= 0) continue;
+    const scaleShopping = betaOn || householdScale !== 1;
 
     for (const ingredient of expandShoppingIngredientsList(dish.ingredients)) {
       const keys = ingredient.freezerKeys ?? [];
@@ -1257,10 +1298,10 @@ export function buildShoppingRows(
       const note = shoppingNote(inFreezer, pantryCoverage, inFridge);
       const onHand = inFreezer || inPantry || inFridge;
       const baseQuantity = ingredientBuyQuantity(ingredient);
-      const quantity = betaOn
+      const quantity = scaleShopping
         ? roundScaledQuantity(baseQuantity * scale)
         : baseQuantity;
-      const amount = betaOn
+      const amount = scaleShopping
         ? scaleAmountText(ingredient.amount, scale)
         : ingredient.amount;
       const itemKey = shoppingItemKey(ingredient.name);
@@ -1300,7 +1341,7 @@ export function buildShoppingRows(
                 ? FRIDGE_ON_HAND_NOTE
                 : "",
         });
-        if (!onHand) priceBuyRow(row, storeIds, null, betaOn);
+        if (!onHand) priceBuyRow(row, storeIds, null, scaleShopping);
         else applyDealToRow(row, storeIds);
         rows.set(itemKey, row);
         continue;
@@ -1325,20 +1366,20 @@ export function buildShoppingRows(
         existing.inFreezer = false;
         existing.inPantry = false;
         existing.freezerNote = "Delvist i fryseren";
-        priceBuyRow(existing, storeIds, null, betaOn);
+        priceBuyRow(existing, storeIds, null, scaleShopping);
       } else if (existing.inPantry !== inPantry && !existing.inFreezer) {
         existing.inPantry = false;
         existing.freezerNote = "Delvist på tørlager";
-        priceBuyRow(existing, storeIds, null, betaOn);
+        priceBuyRow(existing, storeIds, null, scaleShopping);
       } else if (
         existingOnHand &&
         existing.freezerNote === FRIDGE_ON_HAND_NOTE &&
         !inFridge
       ) {
         existing.freezerNote = "Skal købes";
-        priceBuyRow(existing, storeIds, null, betaOn);
+        priceBuyRow(existing, storeIds, null, scaleShopping);
       } else if (!inFreezer && !inPantry && !inFridge) {
-        priceBuyRow(existing, storeIds, null, betaOn);
+        priceBuyRow(existing, storeIds, null, scaleShopping);
       }
     }
   }
@@ -1727,12 +1768,14 @@ export function retterQuery(week: WeekPlan): string {
 }
 
 function shoppingOptionsForState(state: MadplanState): ShoppingBuildOptions {
-  if (!state.betaMode) return {};
+  const householdSize = clampHouseholdSize(state.householdSize);
+  if (!state.betaMode) return { householdSize };
   return {
     betaMode: true,
     doublePortionDays: state.doublePortionDays,
     dayServings: state.dayServings,
     fridgeUseSoon: state.fridgeUseSoon ?? [],
+    householdSize,
   };
 }
 

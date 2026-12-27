@@ -1,6 +1,7 @@
 import { DEFAULT_BUSY_DAYS } from "./calendar";
 import {
   DEFAULT_RECIPE_FILTER,
+  clampHouseholdSize,
   clampPlanDays,
   createDefaultState,
 } from "./logic";
@@ -156,6 +157,7 @@ export function withDefaults(state: MadplanState): MadplanState {
     extraPurchases: asExtraPurchases(state.extraPurchases),
     planDays: clampPlanDays(state.planDays),
     omittedShoppingKeys: asOmittedShoppingKeys(state.omittedShoppingKeys),
+    householdSize: clampHouseholdSize(state.householdSize),
     betaMode: Boolean(state.betaMode),
     doublePortionDays: asWeekdays(state.doublePortionDays, []),
     dayServings: asDayServingsMap(state.dayServings),

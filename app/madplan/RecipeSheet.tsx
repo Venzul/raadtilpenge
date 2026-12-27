@@ -11,7 +11,6 @@ import {
 } from "./cooking";
 import { matchingFridgeItems } from "./fridge";
 import { freezerQuantity } from "./logic";
-import { PLAN_SERVINGS } from "./offers";
 import { ingredientPantryCoverage } from "./pantry";
 import { inferDishTags } from "./recipes";
 import type { Dish, FreezerUnit, FridgeUseSoonItem, PantryShelf } from "./types";
@@ -52,7 +51,11 @@ export default function RecipeSheet({
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   const tags = inferDishTags(dish);
-  const steps = dish.steps ?? [];
+  const steps = (dish.steps ?? []).map((step) =>
+    servingsLabel
+      ? step.replace(/til 4 personer/gi, servingsLabel.replace(/^Til /i, "til "))
+      : step,
+  );
   const catalog = dish.source === "catalog";
   const externalLink = dish.link?.trim() ?? "";
   const [checkedIngredients, setCheckedIngredients] = useState<Record<string, boolean>>({});
@@ -192,7 +195,7 @@ export default function RecipeSheet({
               </span>
             ) : null}
             <span className="rounded-full bg-[#F3EFE6] px-2.5 py-1 text-xs font-medium text-[#5C564C]">
-              {servingsLabel ?? PLAN_SERVINGS}
+              {servingsLabel ?? "Til 4 personer"}
             </span>
             {tags.map((tag) => (
               <span
