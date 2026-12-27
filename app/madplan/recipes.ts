@@ -62,7 +62,7 @@ function catalogSteps(recipe: FamilyRecipe): string[] {
     "Find ingredienserne frem, og tjek hvad I allerede har i fryser og tørlager.",
     notes ||
       "Følg familiens egen fremgangsmåde, eller åbn linket til opskriften, hvis I har gemt et.",
-    "Tilbered retten til 4 personer, og smag til undervejs.",
+    "Tilbered retten til husstanden, og smag til undervejs.",
     "Server, når maden er gennemvarm og klar.",
   ];
 }

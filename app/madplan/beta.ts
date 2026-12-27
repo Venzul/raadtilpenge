@@ -220,15 +220,22 @@ export function asShoppingGroupBy(value: unknown): ShoppingGroupBy {
   return value === "category" || value === "store" ? value : "standard";
 }
 
+function clampHouseholdServings(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(parsed)) return DEFAULT_DAY_SERVINGS;
+  return Math.max(1, Math.min(12, Math.round(parsed)));
+}
+
 export function servingsForDay(
   dayServings: DayServingsMap | undefined,
   dayId: WeekdayId,
-): DayServings {
+  householdSize: number = DEFAULT_DAY_SERVINGS,
+): number {
   const value = dayServings?.[dayId];
-  return isDayServings(value) ? value : DEFAULT_DAY_SERVINGS;
+  return isDayServings(value) ? value : clampHouseholdServings(householdSize);
 }
 
-export function servingsScale(servings: DayServings): number {
+export function servingsScale(servings: number): number {
   return servings / DEFAULT_DAY_SERVINGS;
 }
 
@@ -301,9 +308,12 @@ export function dayCookScale(
   doublePortionDays: WeekdayId[] | undefined,
   dayServings: DayServingsMap | undefined,
   planDays: number,
+  householdSize: number = DEFAULT_DAY_SERVINGS,
 ): number {
   if (leftoverSourceDay(dayId, week, doublePortionDays, planDays)) return 0;
-  const servings = servingsScale(servingsForDay(dayServings, dayId));
+  const servings = servingsScale(
+    servingsForDay(dayServings, dayId, householdSize),
+  );
   const doubled = (doublePortionDays ?? []).includes(dayId) ? 2 : 1;
   return servings * doubled;
 }

@@ -241,6 +241,8 @@ export type MadplanState = {
   extraPurchases: ExtraPurchase[];
   planDays: number;
   omittedShoppingKeys: string[];
+  /** Household size used to scale recipes authored for 4 people. Default 4. */
+  householdSize: number;
   /** Experimental features. Missing/false keeps the classic madplan. */
   betaMode: boolean;
   doublePortionDays: WeekdayId[];

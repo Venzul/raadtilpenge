@@ -35,11 +35,17 @@ import WeeklyStaplesBoard from "./WeeklyStaplesBoard";
 import {
   WEEKDAYS,
   DEFAULT_RECIPE_FILTER,
+  MAX_HOUSEHOLD_SIZE,
+  MIN_HOUSEHOLD_SIZE,
   activeWeekdays,
   applySuggestions,
   buildShoppingRows,
+  clampHouseholdSize,
   clampPlanDays,
   dayBuyCosts,
+  householdCookScale,
+  householdServingsText,
+  recipeServingsLabel,
   dishFreezerMatch,
   eatPlannedDish,
   uneatPlannedDish,
@@ -60,6 +66,7 @@ import {
   recipeFilterIsActive,
   retterQuery,
   selectedDishes,
+  setHouseholdSize,
   setPlanDays,
   adaptPlanToBudget,
   shoppingListPlainText,
@@ -76,7 +83,6 @@ import { dishFridgeMatches, fridgeBadgeText } from "./fridge";
 import { weekShareDays } from "./share-week";
 import { DEFAULT_WEEKLY_BUDGET_DKK, asWeeklyBudgetDkk } from "./budget";
 import type { DishRating } from "./types";
-import { PLAN_SERVINGS } from "./offers";
 import { downloadJson, parseState, saveMadplan } from "./storage";
 import {
   DEFAULT_STORE_IDS,
@@ -362,6 +368,7 @@ export default function MadplanApp() {
   }, []);
 
   const planDays = clampPlanDays(state.planDays);
+  const householdSize = clampHouseholdSize(state.householdSize);
   const plannedDays = useMemo(() => activeWeekdays(planDays), [planDays]);
   const weekInfo = useMemo(() => plannedWeekInfo(), []);
   const betaMode = Boolean(state.betaMode);
@@ -404,14 +411,17 @@ export default function MadplanApp() {
         planDays,
         state.extraPurchases,
         state.omittedShoppingKeys,
-        betaMode
-          ? {
-              betaMode: true,
-              doublePortionDays: state.doublePortionDays,
-              dayServings: state.dayServings,
-              fridgeUseSoon: state.fridgeUseSoon,
-            }
-          : {},
+        {
+          householdSize,
+          ...(betaMode
+            ? {
+                betaMode: true,
+                doublePortionDays: state.doublePortionDays,
+                dayServings: state.dayServings,
+                fridgeUseSoon: state.fridgeUseSoon,
+              }
+            : {}),
+        },
       ),
     [
       state.week,
@@ -423,6 +433,7 @@ export default function MadplanApp() {
       planDays,
       state.extraPurchases,
       state.omittedShoppingKeys,
+      householdSize,
       betaMode,
       state.doublePortionDays,
       state.dayServings,
@@ -741,6 +752,10 @@ export default function MadplanApp() {
     persist(setPlanDays({ ...state, recipeFilter }, nextDays), false);
   }
 
+  function updateHouseholdSize(nextSize: number) {
+    persist(setHouseholdSize({ ...state, recipeFilter }, nextSize), false);
+  }
+
   function updateExtraPurchases(extraPurchases: ExtraPurchase[]) {
     persist({ ...state, extraPurchases, recipeFilter }, false);
   }
@@ -882,7 +897,7 @@ export default function MadplanApp() {
           </p>
           <h1 className={`mt-1 ${mp.title}`}>Ugens madplan</h1>
           <p className="mt-1 text-sm text-[#6B645A]">
-            {weekInfo.headerLabel} · {PLAN_SERVINGS}
+            {weekInfo.headerLabel} · {householdServingsText(householdSize)}
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-2">
@@ -906,7 +921,7 @@ export default function MadplanApp() {
         aria-live="polite"
         className="sticky top-0 z-20 -mx-4 mb-4 border-y border-[#E8E3D9] bg-[#FAF8F3] px-4 py-2 sm:mx-0 sm:rounded-2xl sm:border"
       >
-        <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
           <div className="rounded-2xl bg-white px-1 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
             <div className="flex items-center justify-center gap-1">
               <button
@@ -930,6 +945,37 @@ export default function MadplanApp() {
               </button>
             </div>
             <p className="text-[11px] font-medium text-[#6B645A]">Valgte dage</p>
+          </div>
+          <div className="rounded-2xl bg-white px-1 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
+            <div className="flex items-center justify-center gap-1">
+              <button
+                type="button"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border border-[#E8E3D9] bg-white text-base font-semibold text-[#2A2722] disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={() => updateHouseholdSize(householdSize - 1)}
+                disabled={householdSize <= MIN_HOUSEHOLD_SIZE}
+                aria-label="Færre personer i husstanden"
+              >
+                −
+              </button>
+              <p
+                className="min-w-6 text-lg font-semibold text-[#2A2722]"
+                aria-live="polite"
+              >
+                {householdSize}
+              </p>
+              <button
+                type="button"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border border-[#E8E3D9] bg-white text-base font-semibold text-[#2A2722] disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={() => updateHouseholdSize(householdSize + 1)}
+                disabled={householdSize >= MAX_HOUSEHOLD_SIZE}
+                aria-label="Flere personer i husstanden"
+              >
+                +
+              </button>
+            </div>
+            <p className="text-[11px] font-medium text-[#6B645A]">
+              {householdSize === 1 ? "1 person" : "Personer"}
+            </p>
           </div>
           <div className="rounded-2xl bg-white px-2 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
             <p className="text-lg font-semibold text-[#D96B38]">
@@ -1272,7 +1318,11 @@ export default function MadplanApp() {
                 planDays,
               );
             const doubleOn = (state.doublePortionDays ?? []).includes(day.id);
-            const dayServings = servingsForDay(state.dayServings, day.id);
+            const dayServings = servingsForDay(
+              state.dayServings,
+              day.id,
+              householdSize,
+            );
             const isDropTarget = dropDay === day.id && dragDay !== day.id;
             if (!active) {
               return (
@@ -2033,24 +2083,27 @@ export default function MadplanApp() {
           freezers={state.freezers}
           pantry={state.pantry}
           onClose={() => setRecipeDay(null)}
-          servingsLabel={
-            betaMode && recipeDay
-              ? `${
-                  servingsForDay(state.dayServings, recipeDay) *
+          servingsLabel={recipeServingsLabel(
+            recipeDay
+              ? betaMode
+                ? servingsForDay(state.dayServings, recipeDay, householdSize) *
                   ((state.doublePortionDays ?? []).includes(recipeDay) ? 2 : 1)
-                } personer`
-              : undefined
-          }
+                : householdSize
+              : householdSize,
+          )}
           amountScale={
-            betaMode && recipeDay
-              ? dayCookScale(
-                  recipeDay,
-                  state.week,
-                  state.doublePortionDays,
-                  state.dayServings,
-                  planDays,
-                )
-              : 1
+            recipeDay
+              ? betaMode
+                ? dayCookScale(
+                    recipeDay,
+                    state.week,
+                    state.doublePortionDays,
+                    state.dayServings,
+                    planDays,
+                    householdSize,
+                  )
+                : householdCookScale(householdSize)
+              : householdCookScale(householdSize)
           }
           betaMode={betaMode}
           fridgeUseSoon={betaMode ? state.fridgeUseSoon ?? [] : []}
