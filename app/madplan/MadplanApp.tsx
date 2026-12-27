@@ -1153,18 +1153,20 @@ export default function MadplanApp() {
                   applySuggestions({ ...state, recipeFilter }, false),
                 )
               }
-              className={mp.btnPrimary}
+              title="Vælger de bedste retter ud fra nuværende fryser, tørlager, butikker og filtre. Dage med Behold, Spist eller rester bliver stående."
+              className={`${mp.btnPrimary} whitespace-normal px-2 text-center leading-tight sm:whitespace-nowrap sm:px-4`}
             >
-              Opdater forslag
+              Genberegn ud fra lager
             </button>
             <button
               type="button"
               onClick={() =>
                 persist(applySuggestions({ ...state, recipeFilter }, true))
               }
-              className={mp.btnSecondary}
+              title="Skifter de ulåste dage til nye retforslag. Dage med Behold, Spist eller rester bliver stående."
+              className={`${mp.btnSecondary} whitespace-normal px-2 text-center leading-tight sm:whitespace-nowrap sm:px-4`}
             >
-              Få flere forslag
+              Nye forslag
             </button>
           </div>
         </div>
