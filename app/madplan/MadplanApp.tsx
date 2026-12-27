@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { busyNoteForDay, plannedWeekInfo } from "./calendar";
 import {
@@ -272,8 +272,21 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+function weekHasVisibleChange(
+  previous: MadplanState,
+  next: MadplanState,
+): boolean {
+  return activeWeekdays(previous.planDays).some(
+    (day) => previous.week[day.id] !== next.week[day.id],
+  );
+}
+
+function syncRetterUrl(pathname: string, week: MadplanState["week"]) {
+  const nextUrl = `${pathname}?retter=${encodeURIComponent(retterQuery(week))}`;
+  window.history.replaceState(null, "", nextUrl);
+}
+
 export default function MadplanApp() {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const stored = useMadplanState();
@@ -283,10 +296,15 @@ export default function MadplanApp() {
     [retterParam, stored.recipes],
   );
   const dishesById = useMemo(() => dishMap(stored.recipes), [stored.recipes]);
+  // Share links may open with ?retter=. After the first local persist, stored.week
+  // is the source of truth so a stale query string cannot freeze the day cards.
+  const [followUrlWeek, setFollowUrlWeek] = useState(true);
   const state: MadplanState = useMemo(
     () =>
-      urlDishIds ? { ...stored, week: weekFromDishIds(urlDishIds) } : stored,
-    [stored, urlDishIds],
+      followUrlWeek && urlDishIds
+        ? { ...stored, week: weekFromDishIds(urlDishIds) }
+        : stored,
+    [followUrlWeek, stored, urlDishIds],
   );
 
   const [toast, setToast] = useState<string | null>(null);
@@ -306,6 +324,7 @@ export default function MadplanApp() {
   const [dropDay, setDropDay] = useState<WeekdayId | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const skipRecipeClick = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
   const persistedFilter = stored.recipeFilter ?? DEFAULT_RECIPE_FILTER;
   const [draftFilter, setDraftFilter] = useState<RecipeFilter | null>(null);
   const recipeFilter = draftFilter ?? persistedFilter;
@@ -560,20 +579,37 @@ export default function MadplanApp() {
       window.clearTimeout(filterPersistTimer.current);
       filterPersistTimer.current = null;
     }
+    setFollowUrlWeek(false);
     saveMadplan({ ...next, recipeFilter: recipeFilterToSave });
     if (syncUrl) {
-      router.replace(`${pathname}?retter=${retterQuery(next.week)}`, {
-        scroll: false,
-      });
+      syncRetterUrl(pathname, next.week);
     }
   }
 
+  function refreshSuggestions(cycle: boolean) {
+    const next = applySuggestions({ ...state, recipeFilter }, cycle);
+    persist(next);
+    if (!weekHasVisibleChange(state, next)) {
+      showToast(
+        cycle
+          ? "Ingen andre retter matcher de nuværende filtre, så de ulåste dage er uændrede."
+          : "Madplanen matcher allerede lager, butikker og filtre.",
+      );
+      return;
+    }
+    showToast(cycle ? "Nye forslag klar" : "Madplanen er genberegnet");
+  }
+
   function showToast(message: string, undo: MadplanState | null = null) {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToast(message);
     setUndoState(undo);
-    window.setTimeout(() => {
+    toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
       setUndoState(null);
+      toastTimerRef.current = null;
     }, undo ? 7000 : 3200);
   }
 
@@ -1148,11 +1184,7 @@ export default function MadplanApp() {
             </button>
             <button
               type="button"
-              onClick={() =>
-                persist(
-                  applySuggestions({ ...state, recipeFilter }, false),
-                )
-              }
+              onClick={() => refreshSuggestions(false)}
               title="Vælger de bedste retter ud fra nuværende fryser, tørlager, butikker og filtre. Dage med Behold, Spist eller rester bliver stående."
               className={`${mp.btnPrimary} whitespace-normal px-2 text-center leading-tight sm:whitespace-nowrap sm:px-4`}
             >
@@ -1160,9 +1192,7 @@ export default function MadplanApp() {
             </button>
             <button
               type="button"
-              onClick={() =>
-                persist(applySuggestions({ ...state, recipeFilter }, true))
-              }
+              onClick={() => refreshSuggestions(true)}
               title="Skifter de ulåste dage til nye retforslag. Dage med Behold, Spist eller rester bliver stående."
               className={`${mp.btnSecondary} whitespace-normal px-2 text-center leading-tight sm:whitespace-nowrap sm:px-4`}
             >
