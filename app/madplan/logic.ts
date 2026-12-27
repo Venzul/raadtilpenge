@@ -197,13 +197,32 @@ export function matchingPlannerDishes(
     .map((entry) => entry.dish);
 }
 
+function leftoverSuggestionDays(state: MadplanState): Set<WeekdayId> {
+  return new Set(
+    leftoverDayIds(state.week, state.doublePortionDays, state.planDays),
+  );
+}
+
+function lockedOrEatenDays(state: MadplanState): Set<WeekdayId> {
+  return new Set([...(state.lockedDays ?? []), ...(state.eatenDays ?? [])]);
+}
+
+function isPreservedSuggestionDay(
+  state: MadplanState,
+  dayId: WeekdayId,
+  lockedOrEaten: Set<WeekdayId>,
+  leftoverDays: Set<WeekdayId>,
+): boolean {
+  if (leftoverDays.has(dayId)) return true;
+  return lockedOrEaten.has(dayId) && Boolean(state.week[dayId]);
+}
+
 export function suggestionSlotsNeeded(state: MadplanState): number {
-  const locked = new Set([
-    ...(state.lockedDays ?? []),
-    ...(state.eatenDays ?? []),
-  ]);
+  const lockedOrEaten = lockedOrEatenDays(state);
+  const leftoverDays = leftoverSuggestionDays(state);
   return activeWeekdays(state.planDays).filter(
-    (day) => !(locked.has(day.id) && state.week[day.id]),
+    (day) =>
+      !isPreservedSuggestionDay(state, day.id, lockedOrEaten, leftoverDays),
   ).length;
 }
 
@@ -551,12 +570,35 @@ export function isQuickDish(dish: Dish): boolean {
   );
 }
 
+function preferFreshDishes(
+  dishes: Dish[],
+  previousUnlockedDishIds: Set<string>,
+): Dish[] {
+  if (previousUnlockedDishIds.size === 0) return dishes;
+  const fresh = dishes.filter((dish) => !previousUnlockedDishIds.has(dish.id));
+  return fresh.length > 0 ? fresh : dishes;
+}
+
+function pickFromBusyPool(
+  pool: Dish[],
+  usesFreezer: (dish: Dish) => boolean,
+): Dish | undefined {
+  return (
+    pool.find((dish) => isQuickDish(dish) && usesFreezer(dish)) ??
+    pool.find((dish) => isQuickDish(dish)) ??
+    pool.find(usesFreezer) ??
+    pool[0]
+  );
+}
+
 function pickSuggestedDish(
   ranked: Dish[],
   used: Set<string>,
   remaining: Map<string, number>,
   busy: boolean,
   emptyFreezerFirst: boolean,
+  cycle = false,
+  previousUnlockedDishIds: Set<string> = new Set(),
 ): Dish | undefined {
   const unused = ranked.filter((dish) => !used.has(dish.id));
   const usesFreezer = (dish: Dish) =>
@@ -564,6 +606,11 @@ function pickSuggestedDish(
   if (emptyFreezerFirst) {
     const freezerPool = unused.filter(usesFreezer);
     const pool = freezerPool.length > 0 ? freezerPool : unused;
+    if (cycle) {
+      const cyclePool = preferFreshDishes(pool, previousUnlockedDishIds);
+      if (busy) return pickFromBusyPool(cyclePool, usesFreezer);
+      return cyclePool[0];
+    }
     const scored = pool.map((dish) => ({
       dish,
       match: dishFreezerMatch(dish, [], remaining),
@@ -581,15 +628,11 @@ function pickSuggestedDish(
     }
     return tight[0]?.dish;
   }
-  if (busy) {
-    return (
-      unused.find((dish) => isQuickDish(dish) && usesFreezer(dish)) ??
-      unused.find((dish) => isQuickDish(dish)) ??
-      unused.find(usesFreezer) ??
-      unused[0]
-    );
-  }
-  return unused.find(usesFreezer) ?? unused[0];
+  const pool = cycle
+    ? preferFreshDishes(unused, previousUnlockedDishIds)
+    : unused;
+  if (busy) return pickFromBusyPool(pool, usesFreezer);
+  return pool.find(usesFreezer) ?? pool[0];
 }
 
 function cloneFreezers(freezers: FreezerUnit[]): FreezerUnit[] {
@@ -782,7 +825,16 @@ export function applySuggestions(
   state: MadplanState,
   cycle: boolean,
 ): MadplanState {
-  const seed = cycle ? state.suggestionSeed + 1 : state.suggestionSeed;
+  const days = activeWeekdays(state.planDays);
+  const lockedOrEaten = lockedOrEatenDays(state);
+  const leftoverDays = leftoverSuggestionDays(state);
+  const unlockedDays = days.filter(
+    (day) =>
+      !isPreservedSuggestionDay(state, day.id, lockedOrEaten, leftoverDays),
+  );
+  const seed = cycle
+    ? state.suggestionSeed + Math.max(1, unlockedDays.length)
+    : 0;
   const ranked = rankedDishes(
     state.freezers,
     state.storeIds,
@@ -794,32 +846,52 @@ export function applySuggestions(
     betaRankFromState(state),
   );
   const dishes = dishMap(state.recipes);
-  const locked = new Set([...(state.lockedDays ?? []), ...(state.eatenDays ?? [])]);
   const busy = new Set(state.busyDays ?? []);
   const used = new Set(
-    activeWeekdays(state.planDays)
-      .filter((day) => locked.has(day.id) && state.week[day.id])
+    days
+      .filter(
+        (day) =>
+          isPreservedSuggestionDay(
+            state,
+            day.id,
+            lockedOrEaten,
+            leftoverDays,
+          ) && state.week[day.id],
+      )
       .map((day) => state.week[day.id] as string),
+  );
+  const previousUnlockedDishIds = new Set(
+    cycle
+      ? unlockedDays
+          .map((day) => state.week[day.id])
+          .filter((id): id is string => Boolean(id))
+      : [],
   );
   const remaining = remainingFreezer(state.freezers);
   const week = { ...state.week };
-  const days = activeWeekdays(state.planDays);
 
   for (const day of days) {
-    if (locked.has(day.id) && week[day.id]) {
-      const lockedDish = week[day.id] ? dishes.get(week[day.id] as string) : null;
-      if (lockedDish) consumeDish(remaining, lockedDish);
+    if (
+      !isPreservedSuggestionDay(state, day.id, lockedOrEaten, leftoverDays)
+    ) {
+      continue;
     }
+    const keptDish = week[day.id] ? dishes.get(week[day.id] as string) : null;
+    if (keptDish) consumeDish(remaining, keptDish);
   }
 
   for (const day of days) {
-    if (locked.has(day.id) && week[day.id]) continue;
+    if (isPreservedSuggestionDay(state, day.id, lockedOrEaten, leftoverDays)) {
+      continue;
+    }
     const next = pickSuggestedDish(
       ranked,
       used,
       remaining,
       busy.has(day.id),
       state.emptyFreezerFirst,
+      cycle,
+      previousUnlockedDishIds,
     );
     week[day.id] = next?.id ?? null;
     if (next) {
