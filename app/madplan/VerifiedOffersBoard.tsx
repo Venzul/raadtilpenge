@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   discountBadgeLabel,
   kronerSavedLabel,
@@ -11,6 +12,9 @@ import {
 import { OFFERS_VALID, VERIFIED_OFFERS } from "./offers";
 import { mp } from "./theme";
 import type { StoreId } from "./types";
+
+const TOP_SAVINGS_LIMITS = [5, 10, 20] as const;
+type TopSavingsLimit = (typeof TOP_SAVINGS_LIMITS)[number];
 
 function DiscountPill({ deal }: { deal: OfferDeal }) {
   const label = discountBadgeLabel(deal);
@@ -35,35 +39,67 @@ function NormalPriceMeta({ deal }: { deal: OfferDeal }) {
 }
 
 function TopSavings({ deals }: { deals: OfferDeal[] }) {
-  const top = topKronerDeals(deals, 5);
+  const [limit, setLimit] = useState<TopSavingsLimit>(5);
+  const top = topKronerDeals(deals, limit);
   if (top.length === 0) return null;
   return (
     <div className="mt-3 rounded-xl border border-[#E8E3D9] bg-[#FAF8F3] px-3 py-2.5">
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A8175]">
-        Størst besparelse i kr (top 5)
-      </p>
-      <ol className="mt-2 grid gap-1.5">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A8175]">
+          Størst besparelse i kr (top {limit})
+        </p>
+        <div
+          className="inline-flex w-fit rounded-full border border-[#E8E3D9] bg-white p-0.5"
+          role="group"
+          aria-label="Antal tilbud i størst besparelse"
+        >
+          {TOP_SAVINGS_LIMITS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={limit === option}
+              onClick={() => setLimit(option)}
+              className={`min-h-9 rounded-full px-2.5 text-xs font-semibold ${
+                limit === option
+                  ? "bg-[#1E7A56] text-white"
+                  : "text-[#5C564C]"
+              }`}
+            >
+              Top {option}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ol className="mt-2 grid gap-2">
         {top.map((deal, index) => (
           <li
             key={`top-${deal.offer.store}-${deal.offer.item}`}
-            className="flex items-start justify-between gap-3 text-sm"
+            className="rounded-lg border border-[#F3EFE6] bg-white px-2.5 py-2 sm:flex sm:items-start sm:justify-between sm:gap-4"
           >
-            <span className="min-w-0">
-              <span className="font-medium text-[#2A2722]">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-[#2A2722]">
                 {index + 1}. {deal.offer.item}
-              </span>
-              <span className="mt-0.5 block text-[11px] text-[#8A8175]">
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#8A8175]">
                 {deal.offer.store}
-              </span>
-            </span>
-            <span className="shrink-0 text-right">
-              <span className="block text-xs font-semibold text-[#1E7A56]">
-                {kronerSavedLabel(deal)}
-              </span>
-              <span className="block text-[11px] text-[#8A8175]">
-                {discountBadgeLabel(deal)}
-              </span>
-            </span>
+              </p>
+              <NormalPriceMeta deal={deal} />
+            </div>
+            <div className="mt-1.5 flex items-start justify-between gap-3 sm:mt-0 sm:block sm:shrink-0 sm:text-right">
+              <p className="text-sm font-semibold text-[#D96B38]">
+                {deal.offer.price}
+              </p>
+              <div className="text-right">
+                {kronerSavedLabel(deal) ? (
+                  <p className="text-xs font-semibold text-[#1E7A56] sm:mt-0.5">
+                    {kronerSavedLabel(deal)}
+                  </p>
+                ) : null}
+                <p className="text-[11px] text-[#8A8175]">
+                  {discountBadgeLabel(deal)}
+                </p>
+              </div>
+            </div>
           </li>
         ))}
       </ol>
