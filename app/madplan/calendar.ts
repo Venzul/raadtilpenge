@@ -74,7 +74,16 @@ export type PlannedWeekInfo = {
   rangeLabel: string;
   headerLabel: string;
   dateByDay: Record<WeekdayId, string>;
+  isoDateByDay: Record<WeekdayId, string>;
 };
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function isoDate(day: CalendarDay): string {
+  return `${day.year}-${pad2(day.month)}-${pad2(day.day)}`;
+}
 
 export function plannedWeekInfo(now = new Date()): PlannedWeekInfo {
   const monday = plannedWeekMonday(now);
@@ -82,14 +91,18 @@ export function plannedWeekInfo(now = new Date()): PlannedWeekInfo {
   const weekNumber = isoWeekNumber(monday);
   const rangeLabel = `${formatDayMonth(monday)} – ${formatDayMonth(sunday)}`;
   const dateByDay = {} as Record<WeekdayId, string>;
+  const isoDateByDay = {} as Record<WeekdayId, string>;
   PLANNED_WEEKDAY_IDS.forEach((id, index) => {
-    dateByDay[id] = formatDayMonth(addCalendarDays(monday, index));
+    const day = addCalendarDays(monday, index);
+    dateByDay[id] = formatDayMonth(day);
+    isoDateByDay[id] = isoDate(day);
   });
   return {
     weekNumber,
     rangeLabel,
     headerLabel: `Uge ${weekNumber} · ${rangeLabel}`,
     dateByDay,
+    isoDateByDay,
   };
 }
 

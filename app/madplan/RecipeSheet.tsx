@@ -1,13 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { scaleAmountText } from "./beta";
+import {
+  detectStepTimers,
+  formatCountdown,
+  playTimerChime,
+  wakeLockSupported,
+} from "./cooking";
+import { matchingFridgeItems } from "./fridge";
 import { freezerQuantity } from "./logic";
 import { PLAN_SERVINGS } from "./offers";
 import { ingredientPantryCoverage } from "./pantry";
 import { inferDishTags } from "./recipes";
-import type { Dish, FreezerUnit, PantryShelf } from "./types";
+import type { Dish, FreezerUnit, FridgeUseSoonItem, PantryShelf } from "./types";
 
 type RecipeSheetProps = {
   dish: Dish;
@@ -17,6 +24,12 @@ type RecipeSheetProps = {
   onClose: () => void;
   servingsLabel?: string;
   amountScale?: number;
+  betaMode?: boolean;
+  fridgeUseSoon?: FridgeUseSoonItem[];
+};
+
+type WakeLockSentinelLike = {
+  release: () => Promise<void>;
 };
 
 function ingredientInFreezer(dishIngredientKeys: string[] | undefined, freezers: FreezerUnit[]) {
@@ -32,6 +45,8 @@ export default function RecipeSheet({
   onClose,
   servingsLabel,
   amountScale = 1,
+  betaMode = false,
+  fridgeUseSoon = [],
 }: RecipeSheetProps) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -40,6 +55,18 @@ export default function RecipeSheet({
   const steps = dish.steps ?? [];
   const catalog = dish.source === "catalog";
   const externalLink = dish.link?.trim() ?? "";
+  const [checkedIngredients, setCheckedIngredients] = useState<Record<string, boolean>>({});
+  const [checkedSteps, setCheckedSteps] = useState<Record<number, boolean>>({});
+  const [timerSeconds, setTimerSeconds] = useState<number | null>(null);
+  const [timerTotal, setTimerTotal] = useState(0);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [timerDone, setTimerDone] = useState(false);
+  const [manualMinutes, setManualMinutes] = useState(10);
+  const [wakeOn, setWakeOn] = useState(false);
+  const [wakeError, setWakeError] = useState<string | null>(null);
+  const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
+  const detectedAnyTimer = steps.some((step) => detectStepTimers(step).length > 0);
+  const canWakeLock = wakeLockSupported();
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -60,6 +87,68 @@ export default function RecipeSheet({
       window.removeEventListener("keydown", onKeyDown);
     };
   }, []);
+
+  useEffect(() => {
+    if (!betaMode || !timerRunning) return;
+    const interval = window.setInterval(() => {
+      setTimerSeconds((current) => {
+        if (current === null) return current;
+        if (current <= 1) {
+          window.setTimeout(() => {
+            setTimerRunning(false);
+            setTimerDone(true);
+            playTimerChime();
+            window.alert("Færdig! Timeren er slut.");
+          }, 0);
+          return 0;
+        }
+        return current - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [betaMode, timerRunning]);
+
+  useEffect(() => {
+    return () => {
+      const sentinel = wakeLockRef.current;
+      wakeLockRef.current = null;
+      if (sentinel) void sentinel.release();
+    };
+  }, []);
+
+  function startTimer(minutes: number) {
+    const seconds = Math.max(1, Math.round(minutes * 60));
+    setTimerTotal(seconds);
+    setTimerSeconds(seconds);
+    setTimerRunning(true);
+    setTimerDone(false);
+  }
+
+  async function toggleWakeLock() {
+    if (!canWakeLock) return;
+    try {
+      if (wakeOn && wakeLockRef.current) {
+        await wakeLockRef.current.release();
+        wakeLockRef.current = null;
+        setWakeOn(false);
+        return;
+      }
+      const nav = navigator as Navigator & {
+        wakeLock?: { request: (type: "screen") => Promise<WakeLockSentinelLike> };
+      };
+      const sentinel = await nav.wakeLock?.request("screen");
+      if (!sentinel) {
+        setWakeError("Kunne ikke holde skærmen tændt.");
+        return;
+      }
+      wakeLockRef.current = sentinel;
+      setWakeOn(true);
+      setWakeError(null);
+    } catch {
+      setWakeError("Kunne ikke holde skærmen tændt.");
+      setWakeOn(false);
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4">
@@ -115,22 +204,136 @@ export default function RecipeSheet({
             ))}
           </div>
 
+          {betaMode ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={wakeOn}
+                disabled={!canWakeLock}
+                title={
+                  canWakeLock
+                    ? "Hold skærmen tændt mens I laver mad"
+                    : "Denne browser understøtter ikke at holde skærmen tændt"
+                }
+                onClick={() => void toggleWakeLock()}
+                className={`min-h-11 rounded-xl px-3 text-xs font-semibold ${
+                  wakeOn
+                    ? "bg-[#1E7A56] text-white"
+                    : "border border-[#E8E3D9] bg-white text-[#5C564C] disabled:opacity-50"
+                }`}
+              >
+                Hold skærm tændt
+              </button>
+              {wakeError ? (
+                <span className="text-xs text-[#D96B38]">{wakeError}</span>
+              ) : null}
+            </div>
+          ) : null}
+
+          {betaMode && (timerSeconds !== null || !detectedAnyTimer) ? (
+            <div className="mt-3 rounded-2xl border border-[#E8E3D9] bg-[#FAF8F3] px-3 py-3">
+              {timerDone ? (
+                <p className="mb-2 rounded-xl bg-[#ECF7F1] px-3 py-2 text-sm font-semibold text-[#1E7A56]">
+                  Færdig!
+                </p>
+              ) : null}
+              {timerSeconds !== null ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-lg font-semibold tabular-nums text-[#2A2722]">
+                    {formatCountdown(timerSeconds)}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setTimerRunning((current) => !current)}
+                    className="min-h-11 rounded-xl border border-[#E8E3D9] bg-white px-3 text-xs font-semibold"
+                    disabled={timerSeconds <= 0}
+                  >
+                    {timerRunning ? "Pause" : "Fortsæt"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTimerSeconds(timerTotal);
+                      setTimerRunning(false);
+                      setTimerDone(false);
+                    }}
+                    className="min-h-11 rounded-xl border border-[#E8E3D9] bg-white px-3 text-xs font-semibold"
+                  >
+                    Nulstil
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-xs font-medium text-[#6B645A]" htmlFor="manual-timer">
+                    Hurtig timer
+                  </label>
+                  <input
+                    id="manual-timer"
+                    type="number"
+                    min={1}
+                    max={180}
+                    value={manualMinutes}
+                    onChange={(event) => setManualMinutes(Number(event.target.value) || 1)}
+                    className="min-h-11 w-20 rounded-xl border border-[#E8E3D9] px-2 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => startTimer(manualMinutes)}
+                    className="min-h-11 rounded-xl bg-[#1E7A56] px-3 text-xs font-semibold text-white"
+                  >
+                    Start {manualMinutes} min
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : null}
+
           <section className="mt-5">
             <h3 className="text-sm font-semibold text-[#2A2722]">Ingredienser</h3>
             <ul className="mt-2 divide-y divide-[#E8E3D9] overflow-hidden rounded-2xl border border-[#E8E3D9]">
               {dish.ingredients.map((ingredient) => {
+                const key = `${ingredient.name}-${ingredient.amount}`;
                 const inFreezer = ingredientInFreezer(ingredient.freezerKeys, freezers);
                 const pantryCoverage = ingredientPantryCoverage(ingredient.name, pantry);
                 const inPantry = pantryCoverage === "full" || pantryCoverage === "partial";
+                const inFridge =
+                  betaMode &&
+                  matchingFridgeItems(ingredient.name, fridgeUseSoon).length > 0;
+                const checked = Boolean(checkedIngredients[key]);
                 return (
-                  <li key={`${ingredient.name}-${ingredient.amount}`} className="px-3 py-2.5">
+                  <li key={key} className="px-3 py-2.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="font-medium text-[#2A2722]">{ingredient.name}</p>
+                      {betaMode ? (
+                        <label className="flex min-h-11 min-w-0 flex-1 items-start gap-2">
+                          <input
+                            type="checkbox"
+                            className="mt-1 h-5 w-5 accent-[#1E7A56]"
+                            checked={checked}
+                            onChange={() =>
+                              setCheckedIngredients((current) => ({
+                                ...current,
+                                [key]: !current[key],
+                              }))
+                            }
+                          />
+                          <p
+                            className={`font-medium ${
+                              checked
+                                ? "text-[#8A8175] line-through"
+                                : "text-[#2A2722]"
+                            }`}
+                          >
+                            {ingredient.name}
+                          </p>
+                        </label>
+                      ) : (
+                        <p className="font-medium text-[#2A2722]">{ingredient.name}</p>
+                      )}
                       <p className="text-sm text-[#6B645A]">
                         {scaleAmountText(ingredient.amount, amountScale)}
                       </p>
                     </div>
-                    {inFreezer || inPantry ? (
+                    {inFreezer || inPantry || inFridge ? (
                       <div className="mt-1 flex flex-wrap gap-1.5">
                         {inFreezer ? (
                           <span className="rounded-full bg-[#EBF6FA] px-2 py-0.5 text-[11px] font-medium text-[#1E6B87]">
@@ -140,6 +343,11 @@ export default function RecipeSheet({
                         {inPantry ? (
                           <span className="rounded-full bg-[#FDF5E6] px-2 py-0.5 text-[11px] font-medium text-[#9A5B13]">
                             Tørlager
+                          </span>
+                        ) : null}
+                        {inFridge ? (
+                          <span className="rounded-full bg-[#ECF7F1] px-2 py-0.5 text-[11px] font-medium text-[#1E7A56]">
+                            Køleskab
                           </span>
                         ) : null}
                       </div>
@@ -187,14 +395,56 @@ export default function RecipeSheet({
             <h3 className="text-sm font-semibold text-[#2A2722]">Fremgangsmåde</h3>
             {steps.length > 0 ? (
               <ol className="mt-2 space-y-3">
-                {steps.map((step, index) => (
-                  <li key={`${index}-${step}`} className="flex gap-3 text-sm leading-6 text-[#5C564C]">
-                    <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1E7A56] text-xs font-semibold text-white">
-                      {index + 1}
-                    </span>
-                    <span>{step}</span>
-                  </li>
-                ))}
+                {steps.map((step, index) => {
+                  const timers = betaMode ? detectStepTimers(step) : [];
+                  const checked = Boolean(checkedSteps[index]);
+                  return (
+                    <li key={`${index}-${step}`} className="flex gap-3 text-sm leading-6 text-[#5C564C]">
+                      {betaMode ? (
+                        <label className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center">
+                          <input
+                            type="checkbox"
+                            className="h-5 w-5 accent-[#1E7A56]"
+                            checked={checked}
+                            onChange={() =>
+                              setCheckedSteps((current) => ({
+                                ...current,
+                                [index]: !current[index],
+                              }))
+                            }
+                            aria-label={`Trin ${index + 1} klaret`}
+                          />
+                        </label>
+                      ) : (
+                        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1E7A56] text-xs font-semibold text-white">
+                          {index + 1}
+                        </span>
+                      )}
+                      <span className={checked ? "line-through text-[#8A8175]" : undefined}>
+                        {betaMode ? (
+                          <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#1E7A56] text-xs font-semibold text-white">
+                            {index + 1}
+                          </span>
+                        ) : null}
+                        {step}
+                        {timers.length > 0 ? (
+                          <span className="mt-2 flex flex-wrap gap-2">
+                            {timers.map((timer) => (
+                              <button
+                                key={`${timer.raw}-${timer.minutes}`}
+                                type="button"
+                                onClick={() => startTimer(timer.minutes)}
+                                className="inline-flex min-h-9 items-center rounded-full bg-[#FFF1EA] px-2.5 text-xs font-semibold text-[#D96B38]"
+                              >
+                                {timer.label}
+                              </button>
+                            ))}
+                          </span>
+                        ) : null}
+                      </span>
+                    </li>
+                  );
+                })}
               </ol>
             ) : (
               <p className="mt-2 text-sm text-[#6B645A]">

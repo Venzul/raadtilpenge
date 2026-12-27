@@ -203,6 +203,25 @@ export type ExtraPurchase = {
   customPrice: number | null;
 };
 
+export type FridgeUrgency = "today" | "soon" | "week";
+
+export type FridgeUseSoonItem = {
+  id: string;
+  name: string;
+  note?: string;
+  daysLeft?: number;
+  urgency?: FridgeUrgency;
+};
+
+export type DishRating = "hit" | "ok" | "avoid";
+
+export type DishRatings = Record<string, DishRating>;
+
+export type RecentlyEatenDish = {
+  dishId: string;
+  eatenAt: string;
+};
+
 export type MadplanState = {
   version: 2;
   storeIds: StoreId[];
@@ -227,6 +246,14 @@ export type MadplanState = {
   doublePortionDays: WeekdayId[];
   dayServings: DayServingsMap;
   shoppingGroupBy: ShoppingGroupBy;
+  /** Fresh/open fridge items to use soon. Ignored unless betaMode is on. */
+  fridgeUseSoon: FridgeUseSoonItem[];
+  /** Per-dish taste ratings from Beta "Spist" flow. */
+  dishRatings: DishRatings;
+  /** Dishes marked eaten, used to avoid repeats in Beta suggestions. */
+  recentlyEatenDishIds: RecentlyEatenDish[];
+  /** Weekly grocery budget in DKK. Null/undefined means the target is off. */
+  weeklyBudgetDkk?: number | null;
   updatedAt?: string;
 };
 
