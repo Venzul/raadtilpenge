@@ -11,7 +11,31 @@ const PRIMARY_MODEL =
   process.env.AI_GATEWAY_MODEL?.trim() || "openai/gpt-4.1-mini";
 const FALLBACK_MODEL = "google/gemini-2.5-flash";
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_REQUEST_TIMEOUT_MS = 45_000;
+const GEMINI_REQUEST_TIMEOUT_MS = 25_000;
+const GEMINI_TRANSIENT_RETRY_DELAY_MS = 600;
+
+function getGeminiModelFallbacks(): string[] {
+  const raw = [
+    process.env.GEMINI_MODEL?.trim(),
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3-flash",
+    "gemini-2.5-flash-lite",
+  ];
+  const seen = new Set<string>();
+  const models: string[] = [];
+  for (const entry of raw) {
+    if (!entry) continue;
+    if (seen.has(entry)) continue;
+    seen.add(entry);
+    models.push(entry);
+  }
+  return models;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 type RawRecipe = {
   title?: unknown;
@@ -269,13 +293,16 @@ function extractGeminiText(payload: unknown): string {
   return text;
 }
 
-async function callGeminiDirect(
+function isTransientGeminiHttpStatus(status: number): boolean {
+  return status === 503 || status === 429 || status === 404;
+}
+
+async function fetchGeminiModelText(
+  model: string,
   systemPrompt: string,
   userPrompt: string,
   geminiApiKey: string,
 ): Promise<string> {
-  const model =
-    process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const controller = new AbortController();
@@ -318,11 +345,14 @@ async function callGeminiDirect(
   if (!response.ok) {
     const truncatedBody = bodyText.slice(0, 500);
     console.error(
-      `[madplan/ai-recipes] Gemini request failed: HTTP ${response.status}`,
+      `[madplan/ai-recipes] Gemini model ${model} failed: HTTP ${response.status}`,
       truncatedBody,
     );
     const { message, kind } = geminiHttpErrorMessage(response.status, bodyText);
-    throw Object.assign(new Error(message), { geminiKind: kind });
+    throw Object.assign(new Error(message), {
+      geminiKind: kind,
+      geminiHttpStatus: response.status,
+    });
   }
 
   let payload: unknown;
@@ -337,6 +367,79 @@ async function callGeminiDirect(
     throw new Error("Gemini returnerede ugyldig JSON.");
   }
   return extractGeminiText(payload);
+}
+
+async function callGeminiDirect(
+  systemPrompt: string,
+  userPrompt: string,
+  geminiApiKey: string,
+): Promise<string> {
+  const models = getGeminiModelFallbacks();
+  if (models.length === 0) {
+    models.push(DEFAULT_GEMINI_MODEL);
+  }
+
+  let lastTransientError: Error | null = null;
+  let allFailuresWereTransient = true;
+
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    try {
+      return await fetchGeminiModelText(
+        model,
+        systemPrompt,
+        userPrompt,
+        geminiApiKey,
+      );
+    } catch (error) {
+      if (!(error instanceof Error)) {
+        allFailuresWereTransient = false;
+        throw error;
+      }
+
+      const httpStatus =
+        error &&
+        typeof error === "object" &&
+        "geminiHttpStatus" in error &&
+        typeof (error as { geminiHttpStatus?: unknown }).geminiHttpStatus ===
+          "number"
+          ? (error as { geminiHttpStatus: number }).geminiHttpStatus
+          : undefined;
+
+      const kind = (error as { geminiKind?: GeminiErrorKind }).geminiKind;
+      if (kind === "auth") {
+        throw error;
+      }
+
+      if (httpStatus !== undefined && isTransientGeminiHttpStatus(httpStatus)) {
+        lastTransientError = error;
+        const hasMore = i < models.length - 1;
+        if (hasMore && httpStatus === 503) {
+          await sleep(GEMINI_TRANSIENT_RETRY_DELAY_MS);
+        }
+        continue;
+      }
+
+      allFailuresWereTransient = false;
+      throw error;
+    }
+  }
+
+  if (allFailuresWereTransient && lastTransientError) {
+    throw Object.assign(
+      new Error(
+        "Gemini har kortvarigt travlt lige nu. Prøv igen om et øjeblik.",
+      ),
+      { geminiKind: "rate_limit" as const },
+    );
+  }
+
+  throw (
+    lastTransientError ??
+    new Error(
+      "Opskriftsforslagene kunne ikke hentes fra Gemini. Prøv igen om lidt.",
+    )
+  );
 }
 
 function resolveAiErrorMessage(error: unknown, usedGeminiDirect: boolean): string {
