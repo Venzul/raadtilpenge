@@ -11,7 +11,7 @@ const PRIMARY_MODEL =
   process.env.AI_GATEWAY_MODEL?.trim() || "openai/gpt-4.1-mini";
 const FALLBACK_MODEL = "google/gemini-2.5-flash";
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-const GEMINI_REQUEST_TIMEOUT_MS = 55_000;
+const GEMINI_REQUEST_TIMEOUT_MS = 45_000;
 
 type RawRecipe = {
   title?: unknown;
@@ -276,10 +276,7 @@ async function callGeminiDirect(
 ): Promise<string> {
   const model =
     process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
-  const isVertexExpress = geminiApiKey.startsWith("AQ.");
-  const url = isVertexExpress
-    ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent`
-    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const controller = new AbortController();
   const timeout = setTimeout(
@@ -301,6 +298,8 @@ async function callGeminiDirect(
         generationConfig: {
           responseMimeType: "application/json",
           temperature: 0.7,
+          maxOutputTokens: 8192,
+          thinkingConfig: { thinkingBudget: 0 },
         },
       }),
       signal: controller.signal,
@@ -330,7 +329,12 @@ async function callGeminiDirect(
   let payload: unknown;
   try {
     payload = JSON.parse(bodyText) as unknown;
-  } catch {
+  } catch (parseError) {
+    console.error(
+      "[madplan/ai-recipes] Gemini response JSON parse failed:",
+      parseError instanceof Error ? parseError.message : parseError,
+      bodyText.slice(0, 500),
+    );
     throw new Error("Gemini returnerede ugyldig JSON.");
   }
   return extractGeminiText(payload);
@@ -412,7 +416,17 @@ export async function POST(request: Request) {
       }
     }
 
-    const recipes = parseRecipesPayload(text);
+    let recipes: AiRecipeSuggestion[];
+    try {
+      recipes = parseRecipesPayload(text);
+    } catch (parseError) {
+      console.error(
+        "[madplan/ai-recipes] Recipe payload parse/normalize failed:",
+        parseError instanceof Error ? parseError.message : parseError,
+        text.slice(0, 500),
+      );
+      throw parseError;
+    }
     return NextResponse.json({ ok: true, recipes });
   } catch (error) {
     if (
