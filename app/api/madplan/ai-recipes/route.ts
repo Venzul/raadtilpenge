@@ -276,7 +276,10 @@ async function callGeminiDirect(
 ): Promise<string> {
   const model =
     process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const isVertexExpress = geminiApiKey.startsWith("AQ.");
+  const url = isVertexExpress
+    ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const controller = new AbortController();
   const timeout = setTimeout(
@@ -315,6 +318,11 @@ async function callGeminiDirect(
 
   const bodyText = await response.text();
   if (!response.ok) {
+    const truncatedBody = bodyText.slice(0, 500);
+    console.error(
+      `[madplan/ai-recipes] Gemini request failed: HTTP ${response.status}`,
+      truncatedBody,
+    );
     const { message, kind } = geminiHttpErrorMessage(response.status, bodyText);
     throw Object.assign(new Error(message), { geminiKind: kind });
   }
