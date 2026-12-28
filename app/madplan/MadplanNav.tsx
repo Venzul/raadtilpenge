@@ -5,9 +5,10 @@ import { usePathname } from "next/navigation";
 
 type MadplanNavProps = {
   recipeCount: number;
+  className?: string;
 };
 
-export default function MadplanNav({ recipeCount }: MadplanNavProps) {
+export default function MadplanNav({ recipeCount, className }: MadplanNavProps) {
   const pathname = usePathname();
   const recipesActive = pathname.startsWith("/madplan/opskrifter");
   const recipeLabel =
@@ -16,7 +17,7 @@ export default function MadplanNav({ recipeCount }: MadplanNavProps) {
   return (
     <nav
       aria-label="Madplan"
-      className="mb-5 flex gap-1 rounded-full border border-[#E8E3D9] bg-white p-1 shadow-[0_6px_18px_rgba(62,48,28,0.04)]"
+      className={`mb-5 flex min-w-0 gap-1 rounded-full border border-[#E8E3D9] bg-white p-1 shadow-[0_6px_18px_rgba(62,48,28,0.04)] ${className ?? ""}`}
     >
       <Link
         href="/madplan"

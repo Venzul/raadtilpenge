@@ -916,8 +916,20 @@ export default function MadplanApp() {
             </p>
           ) : null}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:flex-col sm:items-end">
-          <ViewModeSwitcher value={viewMode} onChange={setViewMode} />
+        <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:items-end">
+          <div
+            className={`flex w-full flex-col gap-2 ${
+              simpelMode ? "sm:flex-row sm:items-center sm:justify-end" : ""
+            }`}
+          >
+            {simpelMode ? (
+              <MadplanNav
+                recipeCount={state.recipes.length}
+                className="mb-0 w-full sm:max-w-[17rem]"
+              />
+            ) : null}
+            <ViewModeSwitcher value={viewMode} onChange={setViewMode} />
+          </div>
           <SyncStatusBadge />
         </div>
       </header>
