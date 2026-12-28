@@ -10,7 +10,7 @@ export const maxDuration = 60;
 const PRIMARY_MODEL =
   process.env.AI_GATEWAY_MODEL?.trim() || "openai/gpt-4.1-mini";
 const FALLBACK_MODEL = "google/gemini-2.5-flash";
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_REQUEST_TIMEOUT_MS = 45_000;
 
 type RawRecipe = {
@@ -299,7 +299,6 @@ async function callGeminiDirect(
           responseMimeType: "application/json",
           temperature: 0.7,
           maxOutputTokens: 8192,
-          thinkingConfig: { thinkingBudget: 0 },
         },
       }),
       signal: controller.signal,
