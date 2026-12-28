@@ -1,20 +1,24 @@
 "use client";
 
+import AiRecipeFinder from "./AiRecipeFinder";
 import MadplanNav from "./MadplanNav";
 import RecipeCatalog from "./RecipeCatalog";
 import SyncStatusBadge from "./SyncStatusBadge";
 import { applySuggestions } from "./logic";
 import { saveMadplan } from "./storage";
 import { mp } from "./theme";
-import type { FamilyRecipe } from "./types";
+import type { FamilyRecipe, MadplanState } from "./types";
 import { useMadplanState } from "./useMadplanState";
 
 export default function RecipesApp() {
   const state = useMadplanState();
 
-  function updateRecipes(recipes: FamilyRecipe[]) {
-    const next = { ...state, recipes };
+  function persist(next: MadplanState) {
     saveMadplan(next.autoRefresh ? applySuggestions(next, false) : next);
+  }
+
+  function updateRecipes(recipes: FamilyRecipe[]) {
+    persist({ ...state, recipes });
   }
 
   return (
@@ -33,6 +37,7 @@ export default function RecipesApp() {
         <SyncStatusBadge />
       </header>
       <MadplanNav recipeCount={state.recipes.length} />
+      <AiRecipeFinder state={state} onPersist={persist} />
       <RecipeCatalog recipes={state.recipes} onChange={updateRecipes} />
     </main>
   );
