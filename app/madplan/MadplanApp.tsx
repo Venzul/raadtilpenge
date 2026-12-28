@@ -15,7 +15,9 @@ import {
   thawReminderLines,
   groupShoppingRows,
 } from "./beta";
-import BetaToggle from "./BetaToggle";
+import ViewModeSwitcher from "./ViewModeSwitcher";
+import { parseViewMode } from "./view-mode";
+import { useMadplanViewMode } from "./useMadplanViewMode";
 import DayMoveControls from "./DayMoveControls";
 import DishHealthBadge from "./DishHealthBadge";
 import FreezerBoard from "./FreezerBoard";
@@ -296,6 +298,9 @@ export default function MadplanApp() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const stored = useMadplanState();
+  const [viewMode, setViewMode] = useMadplanViewMode();
+  const simpelMode = viewMode === "simpel";
+  const advancedMode = viewMode !== "simpel";
   const retterParam = searchParams.get("retter");
   const urlDishIds = useMemo(
     () => parseRetterParam(retterParam, stored.recipes),
@@ -343,6 +348,11 @@ export default function MadplanApp() {
   }, [draftFilter, state]);
 
   useEffect(() => {
+    const fromUrl = parseViewMode(searchParams.get("visning"));
+    if (fromUrl) setViewMode(fromUrl);
+  }, [searchParams, setViewMode]);
+
+  useEffect(() => {
     const media = window.matchMedia("(min-width: 768px) and (pointer: fine)");
     const update = () => setDesktopDrag(media.matches);
     update();
@@ -371,7 +381,7 @@ export default function MadplanApp() {
   const householdSize = clampHouseholdSize(state.householdSize);
   const plannedDays = useMemo(() => activeWeekdays(planDays), [planDays]);
   const weekInfo = useMemo(() => plannedWeekInfo(), []);
-  const betaMode = Boolean(state.betaMode);
+  const betaMode = viewMode === "beta";
   const dishes = useMemo(() => {
     if (!betaMode) return selectedDishes(state.week, state.recipes, planDays);
     const leftoverDays = new Set(
@@ -803,10 +813,6 @@ export default function MadplanApp() {
     });
   }
 
-  function toggleBetaMode() {
-    persist({ ...state, betaMode: !betaMode, recipeFilter }, false);
-  }
-
   function toggleDoublePortion(dayId: WeekdayId) {
     const current = state.doublePortionDays ?? [];
     const doublePortionDays = current.includes(dayId)
@@ -890,18 +896,28 @@ export default function MadplanApp() {
 
   return (
     <main className={mp.page}>
-      <header className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1E7A56]">
-            Familiens køkken
-          </p>
-          <h1 className={`mt-1 ${mp.title}`}>Ugens madplan</h1>
-          <p className="mt-1 text-sm text-[#6B645A]">
-            {weekInfo.headerLabel} · {householdServingsText(householdSize)}
-          </p>
+      <header
+        className={`mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between ${
+          simpelMode ? "sm:items-center" : ""
+        }`}
+      >
+        <div className="min-w-0">
+          {!simpelMode ? (
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1E7A56]">
+              Familiens køkken
+            </p>
+          ) : null}
+          <h1 className={`${simpelMode ? "" : "mt-1"} ${mp.title}`}>
+            Ugens madplan
+          </h1>
+          {!simpelMode ? (
+            <p className="mt-1 text-sm text-[#6B645A]">
+              {weekInfo.headerLabel} · {householdServingsText(householdSize)}
+            </p>
+          ) : null}
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-2">
-          <BetaToggle active={betaMode} onToggle={toggleBetaMode} />
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:flex-col sm:items-end">
+          <ViewModeSwitcher value={viewMode} onChange={setViewMode} />
           <SyncStatusBadge />
         </div>
       </header>
@@ -915,13 +931,25 @@ export default function MadplanApp() {
         </p>
       ) : null}
 
-      <MadplanNav recipeCount={state.recipes.length} />
+      {advancedMode ? (
+        <MadplanNav recipeCount={state.recipes.length} />
+      ) : null}
 
       <section
         aria-live="polite"
         className="sticky top-0 z-20 -mx-4 mb-4 border-y border-[#E8E3D9] bg-[#FAF8F3] px-4 py-2 sm:mx-0 sm:rounded-2xl sm:border"
       >
-        <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+        {simpelMode ? (
+          <p className="mb-2 text-center text-xs font-medium text-[#6B645A]">
+            {weekInfo.headerLabel} · {planDays} dage ·{" "}
+            {householdServingsText(householdSize)}
+          </p>
+        ) : null}
+        <div
+          className={`grid grid-cols-2 gap-2 text-center ${
+            simpelMode ? "" : "sm:grid-cols-4"
+          }`}
+        >
           <div className="rounded-2xl bg-white px-1 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
             <div className="flex items-center justify-center gap-1">
               <button
@@ -977,36 +1005,40 @@ export default function MadplanApp() {
               {householdSize === 1 ? "1 person" : "Personer"}
             </p>
           </div>
-          <div className="rounded-2xl bg-white px-2 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
-            <p className="text-lg font-semibold text-[#D96B38]">
-              {formatCaKr(totals.buyTotal)}
-            </p>
-            <p className="text-[11px] font-medium text-[#6B645A]">Est. indkøb</p>
-          </div>
-          <div className="rounded-2xl bg-[#ECF7F1] px-1 py-2">
-            <div className="flex items-center justify-center">
-              <p className="whitespace-nowrap text-base font-semibold text-[#1E7A56] sm:text-lg">
-                {health.score}/10 · {health.grade}
+          {!simpelMode ? (
+            <div className="rounded-2xl bg-white px-2 py-2 shadow-[0_4px_14px_rgba(62,48,28,0.04)]">
+              <p className="text-lg font-semibold text-[#D96B38]">
+                {formatCaKr(totals.buyTotal)}
               </p>
-              <button
-                type="button"
-                aria-expanded={weekHealthOpen}
-                aria-controls="week-health-info"
-                onClick={() => setWeekHealthOpen((current) => !current)}
-                className="inline-flex min-h-11 min-w-9 items-center justify-center rounded-full text-sm font-semibold text-[#1E7A56]"
-                aria-label={
-                  weekHealthOpen
-                    ? "Skjul forklaring: Ugens sundhed"
-                    : "Vis forklaring: Ugens sundhed"
-                }
-              >
-                ⓘ
-              </button>
+              <p className="text-[11px] font-medium text-[#6B645A]">Est. indkøb</p>
             </div>
-            <p className="text-[11px] font-medium text-[#1E7A56]">Ugens sundhed</p>
-          </div>
+          ) : null}
+          {!simpelMode ? (
+            <div className="rounded-2xl bg-[#ECF7F1] px-1 py-2">
+              <div className="flex items-center justify-center">
+                <p className="whitespace-nowrap text-base font-semibold text-[#1E7A56] sm:text-lg">
+                  {health.score}/10 · {health.grade}
+                </p>
+                <button
+                  type="button"
+                  aria-expanded={weekHealthOpen}
+                  aria-controls="week-health-info"
+                  onClick={() => setWeekHealthOpen((current) => !current)}
+                  className="inline-flex min-h-11 min-w-9 items-center justify-center rounded-full text-sm font-semibold text-[#1E7A56]"
+                  aria-label={
+                    weekHealthOpen
+                      ? "Skjul forklaring: Ugens sundhed"
+                      : "Vis forklaring: Ugens sundhed"
+                  }
+                >
+                  ⓘ
+                </button>
+              </div>
+              <p className="text-[11px] font-medium text-[#1E7A56]">Ugens sundhed</p>
+            </div>
+          ) : null}
         </div>
-        {weekHealthOpen ? (
+        {advancedMode && weekHealthOpen ? (
           <div
             id="week-health-info"
             className="mt-3 rounded-2xl border border-[#CDE8D8] bg-[#ECF7F1] px-3 py-2 text-left text-sm text-[#163d2c]"
@@ -1029,6 +1061,7 @@ export default function MadplanApp() {
         ) : null}
       </section>
 
+      {advancedMode ? (
       <div className="mb-5 grid gap-2">
         <section className={`${mp.card} px-3 py-2`}>
           <button
@@ -1155,6 +1188,7 @@ export default function MadplanApp() {
           onChange={updateRecipeFilter}
         />
       </div>
+      ) : null}
 
       <section className="scroll-mt-36">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -1166,13 +1200,25 @@ export default function MadplanApp() {
               </span>
               <span>{weekInfo.rangeLabel}</span>
             </p>
-            <p className="mt-1 text-sm leading-6 text-[#6B645A]">
-              {state.emptyFreezerFirst
-                ? "Tøm fryseren først: forslagene prioriterer retter fra Fryser 1 og 2."
-                : "Tryk på en ret for opskriften. Flyt med pilene."}
-            </p>
+            {!simpelMode ? (
+              <p className="mt-1 text-sm leading-6 text-[#6B645A]">
+                {state.emptyFreezerFirst
+                  ? "Tøm fryseren først: forslagene prioriterer retter fra Fryser 1 og 2."
+                  : "Tryk på en ret for opskriften. Flyt med pilene."}
+              </p>
+            ) : (
+              <p className="mt-1 text-sm leading-6 text-[#6B645A]">
+                Tryk på en ret for at se opskriften.
+              </p>
+            )}
           </div>
-          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+          <div
+            className={
+              simpelMode
+                ? "w-full sm:w-auto"
+                : "grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap"
+            }
+          >
             {betaMode ? (
               <ShareWeekMenu
                 weekNumber={weekInfo.weekNumber}
@@ -1204,49 +1250,60 @@ export default function MadplanApp() {
                 onCopied={() => showToast("Ugeoversigten er kopieret.")}
               />
             ) : null}
-            <button
-              type="button"
-              aria-pressed={state.emptyFreezerFirst}
-              onClick={() => {
-                const next = {
-                  ...state,
-                  emptyFreezerFirst: !state.emptyFreezerFirst,
-                  recipeFilter,
-                };
-                persist(applySuggestions(next, false));
-                showToast(
-                  next.emptyFreezerFirst
-                    ? "Tøm fryseren først er slået til. Madplanen er opdateret."
-                    : "Normal rangering er slået til igen.",
-                );
-              }}
-              className={`col-span-2 min-h-11 rounded-xl px-3 py-2 text-sm font-semibold sm:col-span-1 ${
-                state.emptyFreezerFirst
-                  ? "bg-[#1E6B87] text-white"
-                  : "bg-[#EBF6FA] text-[#1E6B87]"
-              }`}
-            >
-              Tøm fryseren først
-            </button>
-            <button
-              type="button"
-              onClick={() => refreshSuggestions(false)}
-              title="Vælger de bedste retter ud fra nuværende fryser, tørlager, butikker og filtre. Dage med Behold, Spist eller rester bliver stående."
-              className={`${mp.btnPrimary} whitespace-normal px-2 text-center leading-tight sm:whitespace-nowrap sm:px-4`}
-            >
-              Genberegn ud fra lager
-            </button>
+            {advancedMode ? (
+              <button
+                type="button"
+                aria-pressed={state.emptyFreezerFirst}
+                onClick={() => {
+                  const next = {
+                    ...state,
+                    emptyFreezerFirst: !state.emptyFreezerFirst,
+                    recipeFilter,
+                  };
+                  persist(applySuggestions(next, false));
+                  showToast(
+                    next.emptyFreezerFirst
+                      ? "Tøm fryseren først er slået til. Madplanen er opdateret."
+                      : "Normal rangering er slået til igen.",
+                  );
+                }}
+                className={`col-span-2 min-h-11 rounded-xl px-3 py-2 text-sm font-semibold sm:col-span-1 ${
+                  state.emptyFreezerFirst
+                    ? "bg-[#1E6B87] text-white"
+                    : "bg-[#EBF6FA] text-[#1E6B87]"
+                }`}
+              >
+                Tøm fryseren først
+              </button>
+            ) : null}
+            {advancedMode ? (
+              <button
+                type="button"
+                onClick={() => refreshSuggestions(false)}
+                title="Vælger de bedste retter ud fra nuværende fryser, tørlager, butikker og filtre. Dage med Behold, Spist eller rester bliver stående."
+                className={`${mp.btnPrimary} whitespace-normal px-2 text-center leading-tight sm:whitespace-nowrap sm:px-4`}
+              >
+                Genberegn ud fra lager
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => refreshSuggestions(true)}
-              title="Skifter de ulåste dage til nye retforslag. Dage med Behold, Spist eller rester bliver stående."
-              className={`${mp.btnSecondary} whitespace-normal px-2 text-center leading-tight sm:whitespace-nowrap sm:px-4`}
+              title={
+                simpelMode
+                  ? "Forslår nye retter til ugen."
+                  : "Skifter de ulåste dage til nye retforslag. Dage med Behold, Spist eller rester bliver stående."
+              }
+              className={`${
+                simpelMode ? `${mp.btnPrimary} w-full` : mp.btnSecondary
+              } whitespace-normal px-2 text-center leading-tight sm:whitespace-nowrap sm:px-4`}
             >
               Nye forslag
             </button>
           </div>
         </div>
 
+        {advancedMode ? (
         <label className="mb-4 flex min-h-11 items-center gap-2 text-sm text-[#5C564C]">
           <input
             type="checkbox"
@@ -1258,8 +1315,9 @@ export default function MadplanApp() {
           />
           Opdater forslag automatisk, når fryser, tørlager eller butikker ændres
         </label>
+        ) : null}
 
-        {filterTooStrict ? (
+        {advancedMode && filterTooStrict ? (
           <div className="mb-4 rounded-2xl border border-[#F0D8CC] bg-[#FFF1EA] px-3 py-3 text-sm text-[#8A3E1C]">
             <p>
               Filteret matcher kun {matchingDishCount}{" "}
@@ -1344,7 +1402,9 @@ export default function MadplanApp() {
             return (
               <article
                 key={day.id}
-                draggable={desktopDrag && Boolean(dish) && !isLeftover}
+                draggable={
+                  advancedMode && desktopDrag && Boolean(dish) && !isLeftover
+                }
                 className={`overflow-hidden rounded-2xl border shadow-[0_8px_24px_rgba(62,48,28,0.05)] ${
                   isDropTarget
                     ? "border-[#1E7A56] bg-white ring-2 ring-[#CDE8D8]"
@@ -1353,7 +1413,7 @@ export default function MadplanApp() {
                       : "border-[#E8E3D9] bg-white"
                 } ${dish ? "cursor-pointer" : ""} ${
                   dragDay === day.id ? "opacity-60" : ""
-                } ${desktopDrag && dish ? "md:cursor-grab" : ""}`}
+                } ${advancedMode && desktopDrag && dish ? "md:cursor-grab" : ""}`}
                 onClick={() => {
                   if (isLeftover && leftoverFrom) {
                     openRecipe(leftoverFrom);
@@ -1364,6 +1424,7 @@ export default function MadplanApp() {
                 onDragStart={(event) => {
                   const target = event.target as HTMLElement;
                   if (
+                    !advancedMode ||
                     !desktopDrag ||
                     !dish ||
                     target.closest("button, select, input, label, a")
@@ -1384,7 +1445,14 @@ export default function MadplanApp() {
                   }, 0);
                 }}
                 onDragOver={(event) => {
-                  if (!desktopDrag || !dragDay || dragDay === day.id) return;
+                  if (
+                    !advancedMode ||
+                    !desktopDrag ||
+                    !dragDay ||
+                    dragDay === day.id
+                  ) {
+                    return;
+                  }
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "move";
                   setDropDay(day.id);
@@ -1427,12 +1495,12 @@ export default function MadplanApp() {
                         <span className="inline-flex rounded-full bg-[#ECF7F1] px-2.5 py-1 text-[11px] font-semibold text-[#1E7A56]">
                           {day.label} {weekInfo.dateByDay[day.id]}
                         </span>
-                        {busy ? (
+                        {advancedMode && busy ? (
                           <span className="rounded-full bg-[#FFF1EA] px-2 py-1 text-[11px] font-medium text-[#D96B38]">
                             Travl dag
                           </span>
                         ) : null}
-                        {eaten ? (
+                        {advancedMode && eaten ? (
                           <span className="rounded-full bg-[#ECF7F1] px-2 py-1 text-[11px] font-medium text-[#1E7A56]">
                             Spist
                           </span>
@@ -1493,7 +1561,7 @@ export default function MadplanApp() {
                         {typeof dish.prepMinutes === "number" ? (
                           <span>{dish.prepMinutes} min.</span>
                         ) : null}
-                        {freezerMatch ? (
+                        {advancedMode && freezerMatch ? (
                           <span
                             className={`rounded-full px-2 py-0.5 font-medium ${
                               freezerMatch.matchedCount > 0
@@ -1504,12 +1572,12 @@ export default function MadplanApp() {
                             {freezerUsageLabel(freezerMatch.matchedCount)}
                           </span>
                         ) : null}
-                        {matchingOffers.length > 0 ? (
+                        {advancedMode && matchingOffers.length > 0 ? (
                           <span className="rounded-full bg-[#FFF1EA] px-2 py-0.5 font-medium text-[#D96B38]">
                             Tilbud
                           </span>
                         ) : null}
-                        {dish && isQuickDish(dish) ? (
+                        {advancedMode && dish && isQuickDish(dish) ? (
                           <span className="rounded-full bg-[#FDF5E6] px-2 py-0.5 font-medium text-[#9A5B13]">
                             Hurtig ret
                           </span>
@@ -1531,8 +1599,14 @@ export default function MadplanApp() {
                               ) : null;
                             })()
                           : null}
-                        {dish ? <DishHealthBadge dish={dish} /> : null}
-                        <span className="ml-auto text-[#1E7A56]">Se opskrift ›</span>
+                        {advancedMode && dish ? (
+                          <DishHealthBadge dish={dish} />
+                        ) : null}
+                        {advancedMode ? (
+                          <span className="ml-auto text-[#1E7A56]">
+                            Se opskrift ›
+                          </span>
+                        ) : null}
                       </div>
                       {thawText ? (
                         <p className="mt-2 inline-flex rounded-full bg-[#EBF6FA] px-2.5 py-1 text-xs font-semibold text-[#1E6B87]">
@@ -1582,8 +1656,8 @@ export default function MadplanApp() {
                       ) : null}
                       <p className="mt-2 text-xs text-[#6B645A]">
                         Ca. {formatKr(dayCosts[day.id] ?? 0)}
-                        {reason ? ` · ${reason}` : ""}
-                        {matchingOffers.length > 0
+                        {advancedMode && reason ? ` · ${reason}` : ""}
+                        {advancedMode && matchingOffers.length > 0
                           ? ` · ${matchingOffers
                               .map(
                                 (id) =>
@@ -1591,11 +1665,11 @@ export default function MadplanApp() {
                               )
                               .join(", ")}`
                           : ""}
-                        {dish.freezerKeys.length > 0
+                        {advancedMode && dish.freezerKeys.length > 0
                           ? ` · ${dish.freezerKeys.map(freezerKeyLabel).join(", ")}`
                           : ""}
                       </p>
-                      {desktopDrag ? (
+                      {advancedMode && desktopDrag ? (
                         <p className="mt-1 hidden text-xs text-[#A39A8C] md:block">
                           Træk kortet for at flytte retten
                         </p>
@@ -1603,16 +1677,17 @@ export default function MadplanApp() {
                     </div>
                   ) : null}
 
-                  {isLeftover ? null : (
+                  {advancedMode && !isLeftover ? (
                     <DayDishSelect
                       dayId={day.id}
                       value={dishId ?? ""}
                       dishes={dropdownDishes}
                       onChange={setDayDish}
                     />
-                  )}
+                  ) : null}
                 </div>
 
+                {advancedMode ? (
                 <div
                   className="flex flex-wrap items-center gap-2 border-t border-[#E8E3D9] bg-[#FAF8F3] px-3 py-2"
                   onClick={(event) => event.stopPropagation()}
@@ -1646,6 +1721,7 @@ export default function MadplanApp() {
                     onMove={(to) => moveDish(day.id, to)}
                   />
                 </div>
+                ) : null}
                 {betaMode && eaten && (dish || leftoverDish) ? (
                   <div
                     className="flex flex-wrap gap-2 border-t border-[#E8E3D9] bg-[#FAF8F3] px-3 py-2"
@@ -1689,7 +1765,7 @@ export default function MadplanApp() {
           })}
         </div>
 
-        {extraSuggestions.length > 0 ? (
+        {advancedMode && extraSuggestions.length > 0 ? (
           <p className="mt-3 text-sm text-[#8A8175]">
             Flere idéer i puljen:{" "}
             {extraSuggestions
@@ -1758,54 +1834,70 @@ export default function MadplanApp() {
           </div>
         </div>
 
-        <div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
+        <div
+          className={`mt-3 grid items-start gap-3 ${
+            simpelMode ? "" : "sm:grid-cols-2"
+          }`}
+        >
           <div className={mp.cardPad}>
             <p className="text-sm text-[#6B645A]">Ca. indkøb</p>
             <p className="mt-1 text-xl font-semibold text-[#D96B38]">
               {formatCaKr(totals.buyTotal)}
             </p>
-            <p className="mt-1 text-sm leading-6 text-[#6B645A]">
-              {formatBuyBreakdown(totals)}
-            </p>
-            <p className="mt-1 text-sm leading-6 text-[#6B645A]">
-              heraf {formatKr(totals.offerTotal)} på tilbud ·{" "}
-              {formatCaKr(totals.estimateTotal)} estimeret
-            </p>
-            <p className="mt-1 text-sm leading-6 text-[#6B645A]">
-              {formatKr(totals.saved)} sparet via fryser og tørlager (
-              {totals.freezerCount} frostvarer, {totals.pantryCount}{" "}
-              tørlagervarer
-              {betaMode && (totals.fridgeCount ?? 0) > 0
-                ? `, ${totals.fridgeCount} køleskabsvarer`
-                : ""}
-              ).
-            </p>
+            {!simpelMode ? (
+              <>
+                <p className="mt-1 text-sm leading-6 text-[#6B645A]">
+                  {formatBuyBreakdown(totals)}
+                </p>
+                <p className="mt-1 text-sm leading-6 text-[#6B645A]">
+                  heraf {formatKr(totals.offerTotal)} på tilbud ·{" "}
+                  {formatCaKr(totals.estimateTotal)} estimeret
+                </p>
+                <p className="mt-1 text-sm leading-6 text-[#6B645A]">
+                  {formatKr(totals.saved)} sparet via fryser og tørlager (
+                  {totals.freezerCount} frostvarer, {totals.pantryCount}{" "}
+                  tørlagervarer
+                  {betaMode && (totals.fridgeCount ?? 0) > 0
+                    ? `, ${totals.fridgeCount} køleskabsvarer`
+                    : ""}
+                  ).
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-sm leading-6 text-[#6B645A]">
+                {totals.buyCount} varer at købe
+              </p>
+            )}
           </div>
-          <div className={`${mp.cardPad} bg-[#ECF7F1]`}>
-            <div className="flex flex-wrap items-center gap-1">
-              <p className="text-sm text-[#1E7A56]">Sundhed</p>
-              <HealthInfo title="Ugens sundhed">
-                <p className="font-medium">Sådan er ugens karakter sat</p>
-                <p className="mt-1">{weekHealth.reason}</p>
-                <p className="mt-1">{weekHealth.tip}</p>
-                {weekNutrition ? (
-                  <NutritionGrid
-                    label="Gns. pr. aftensmåltid"
-                    kcal={weekNutrition.kcal}
-                    protein={weekNutrition.protein}
-                    carbs={weekNutrition.carbs}
-                    fat={weekNutrition.fat}
-                    fiber={weekNutrition.fiber}
-                    note={weekNutrition.sourceNote}
-                  />
-                ) : null}
-              </HealthInfo>
+          {advancedMode ? (
+            <div className={`${mp.cardPad} bg-[#ECF7F1]`}>
+              <div className="flex flex-wrap items-center gap-1">
+                <p className="text-sm text-[#1E7A56]">Sundhed</p>
+                <HealthInfo title="Ugens sundhed">
+                  <p className="font-medium">Sådan er ugens karakter sat</p>
+                  <p className="mt-1">{weekHealth.reason}</p>
+                  <p className="mt-1">{weekHealth.tip}</p>
+                  {weekNutrition ? (
+                    <NutritionGrid
+                      label="Gns. pr. aftensmåltid"
+                      kcal={weekNutrition.kcal}
+                      protein={weekNutrition.protein}
+                      carbs={weekNutrition.carbs}
+                      fat={weekNutrition.fat}
+                      fiber={weekNutrition.fiber}
+                      note={weekNutrition.sourceNote}
+                    />
+                  ) : null}
+                </HealthInfo>
+              </div>
+              <p className="mt-1 text-xl font-semibold text-[#1E7A56]">
+                {health.score}/10 · {health.grade}
+              </p>
+              <p className="mt-1 text-sm leading-6 text-[#3F6B56]">
+                {health.summary}
+              </p>
             </div>
-            <p className="mt-1 text-xl font-semibold text-[#1E7A56]">
-              {health.score}/10 · {health.grade}
-            </p>
-            <p className="mt-1 text-sm leading-6 text-[#3F6B56]">{health.summary}</p>
-          </div>
+          ) : null}
         </div>
 
         {betaMode ? (
@@ -1847,7 +1939,7 @@ export default function MadplanApp() {
               </button>
             ))}
           </div>
-        ) : (
+        ) : advancedMode ? (
           <div className="mt-3 flex flex-wrap gap-2">
             {(
               [
@@ -1869,7 +1961,7 @@ export default function MadplanApp() {
               </button>
             ))}
           </div>
-        )}
+        ) : null}
 
         <div className="mt-4">
           <h3 className="mb-2 text-sm font-semibold text-[#2A2722]">Skal købes</h3>
@@ -1975,7 +2067,7 @@ export default function MadplanApp() {
           </div>
         </div>
 
-        {onHandRows.length > 0 ? (
+        {advancedMode && onHandRows.length > 0 ? (
           <div className="mt-4 overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
             <button
               type="button"
@@ -2007,22 +2099,42 @@ export default function MadplanApp() {
           </div>
         ) : null}
 
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={handleCopyList}
-            className={mp.btnSecondary}
-          >
-            {copied === "list" ? "Listen er kopieret" : "Kopiér indkøbsliste"}
-          </button>
-          <button
-            type="button"
-            onClick={handleCopyLink}
-            className={mp.btnSecondary}
-          >
-            {copied === "link" ? "Linket er kopieret" : "Kopiér link med valg"}
-          </button>
-        </div>
+        {advancedMode ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleCopyList}
+              className={mp.btnSecondary}
+            >
+              {copied === "list" ? "Listen er kopieret" : "Kopiér indkøbsliste"}
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className={mp.btnSecondary}
+            >
+              {copied === "link" ? "Linket er kopieret" : "Kopiér link med valg"}
+            </button>
+          </div>
+        ) : simpelMode ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleCopyList}
+              className={mp.btnSecondary}
+            >
+              {copied === "list" ? "Listen er kopieret" : "Kopiér til Google Keep"}
+            </button>
+            <a
+              href="https://keep.google.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${mp.btnSecondary} inline-flex min-h-11 items-center`}
+            >
+              Åbn Google Keep
+            </a>
+          </div>
+        ) : null}
       </section>
 
       {betaMode ? (
@@ -2031,48 +2143,54 @@ export default function MadplanApp() {
           onChange={updateFridgeUseSoon}
         />
       ) : null}
-      <FreezerBoard freezers={state.freezers} onChange={updateFreezers} />
-      <PantryBoard pantry={state.pantry} onChange={updatePantry} />
+      {advancedMode ? (
+        <FreezerBoard freezers={state.freezers} onChange={updateFreezers} />
+      ) : null}
+      {advancedMode ? (
+        <PantryBoard pantry={state.pantry} onChange={updatePantry} />
+      ) : null}
 
-      <div className="mt-6 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => downloadJson(state)}
-          className={mp.btnSecondary}
-        >
-          Eksportér backup
-        </button>
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          className={mp.btnSecondary}
-        >
-          Importér backup
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            persist({
-              ...state,
-              storeIds: [...DEFAULT_STORE_IDS],
-            })
-          }
-          className={mp.btnSecondary}
-        >
-          Nulstil butikker
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json"
-          className="hidden"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) void handleImport(file);
-            event.target.value = "";
-          }}
-        />
-      </div>
+      {advancedMode ? (
+        <div className="mt-6 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => downloadJson(state)}
+            className={mp.btnSecondary}
+          >
+            Eksportér backup
+          </button>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className={mp.btnSecondary}
+          >
+            Importér backup
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              persist({
+                ...state,
+                storeIds: [...DEFAULT_STORE_IDS],
+              })
+            }
+            className={mp.btnSecondary}
+          >
+            Nulstil butikker
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void handleImport(file);
+              event.target.value = "";
+            }}
+          />
+        </div>
+      ) : null}
 
       <VerifiedOffersBoard storeIds={state.storeIds} />
 
