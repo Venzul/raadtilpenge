@@ -10,6 +10,8 @@ export const maxDuration = 60;
 const PRIMARY_MODEL =
   process.env.AI_GATEWAY_MODEL?.trim() || "openai/gpt-4.1-mini";
 const FALLBACK_MODEL = "google/gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_REQUEST_TIMEOUT_MS = 55_000;
 
 type RawRecipe = {
   title?: unknown;
@@ -110,7 +112,11 @@ function parseRecipesPayload(text: string): AiRecipeSuggestion[] {
   return recipes;
 }
 
-function buildPrompt(
+function buildSystemPrompt(): string {
+  return "Du er en erfaren dansk familiekok. Følg brugerens instruktioner præcist og svar kun med gyldig JSON.";
+}
+
+function buildUserPrompt(
   ingredients: string,
   householdSize: number,
   existingTitles: string[],
@@ -121,7 +127,7 @@ function buildPrompt(
       ? `Undgå opskrifter med præcis samme titel som disse eksisterende retter: ${existingTitles.join(", ")}.`
       : "";
 
-  return `Du er en erfaren dansk familiekok. Brugeren har disse ingredienser til rådighed:
+  return `Brugeren har disse ingredienser til rådighed:
 ${ingredients}
 
 Opfind 10 forskellige, realistiske danske aftensmadsretter (hverdags- og weekendretter) til en børnefamilie på ${size} personer. Retterne skal tydeligt bruge brugerens ingredienser som hovedelement, men må gerne tilføje almindelige basisvarer (salt, peber, olie, løg, krydderier osv.).
@@ -146,6 +152,53 @@ Krav:
 - ingredients: 6-12 linjer på dansk med realistiske mængder skaleret til ${size} personer (opskriftsbasis er 4 personer)
 - steps: 4-6 korte, konkrete trin på dansk
 - Varier rettyper (gryderet, ovn, pasta, wok, pandestegt osv.)`;
+}
+
+function buildPrompt(
+  ingredients: string,
+  householdSize: number,
+  existingTitles: string[],
+): string {
+  return `${buildSystemPrompt()}\n\n${buildUserPrompt(ingredients, householdSize, existingTitles)}`;
+}
+
+type GeminiErrorKind = "auth" | "rate_limit" | "quota" | "timeout" | "generic";
+
+function geminiHttpErrorMessage(
+  status: number,
+  bodyText: string,
+): { message: string; kind: GeminiErrorKind } {
+  const lower = bodyText.toLowerCase();
+  if (
+    status === 401 ||
+    status === 403 ||
+    (status === 400 &&
+      /api.?key|invalid|permission|unauthenticated/i.test(bodyText))
+  ) {
+    return {
+      message:
+        "GEMINI_API_KEY er ugyldig eller mangler adgang. Tjek nøglen i Google AI Studio.",
+      kind: "auth",
+    };
+  }
+  if (status === 429 || /rate.?limit|resource.?exhausted/i.test(lower)) {
+    return {
+      message:
+        "For mange forespørgsler til Gemini lige nu. Vent et øjeblik og prøv igen.",
+      kind: "rate_limit",
+    };
+  }
+  if (/quota|billing|exceeded your current quota/i.test(lower)) {
+    return {
+      message:
+        "Gemini-kvoten er opbrugt. Prøv igen senere eller opgrader i Google AI Studio.",
+      kind: "quota",
+    };
+  }
+  return {
+    message: "Opskriftsforslagene kunne ikke hentes fra Gemini. Prøv igen om lidt.",
+    kind: "generic",
+  };
 }
 
 function gatewayErrorMessage(error: unknown): string {
@@ -180,6 +233,112 @@ async function callModel(prompt: string, model: string, withFallback: boolean) {
         }
       : {}),
   });
+}
+
+function extractGeminiText(payload: unknown): string {
+  if (!payload || typeof payload !== "object") {
+    throw new Error("Tomt svar fra Gemini.");
+  }
+  const candidates = (payload as { candidates?: unknown }).candidates;
+  if (!Array.isArray(candidates) || candidates.length === 0) {
+    const block = (payload as { promptFeedback?: { blockReason?: string } })
+      .promptFeedback;
+    if (block?.blockReason) {
+      throw new Error(`Gemini blokerede forespørgslen: ${block.blockReason}`);
+    }
+    throw new Error("Ingen kandidater i Geminis svar.");
+  }
+  const parts = (
+    candidates[0] as { content?: { parts?: unknown } }
+  ).content?.parts;
+  if (!Array.isArray(parts)) {
+    throw new Error("Uventet svarformat fra Gemini.");
+  }
+  const text = parts
+    .map((part) =>
+      part &&
+      typeof part === "object" &&
+      typeof (part as { text?: unknown }).text === "string"
+        ? (part as { text: string }).text
+        : "",
+    )
+    .join("");
+  if (!text.trim()) {
+    throw new Error("Tom tekst i Geminis svar.");
+  }
+  return text;
+}
+
+async function callGeminiDirect(
+  systemPrompt: string,
+  userPrompt: string,
+  geminiApiKey: string,
+): Promise<string> {
+  const model =
+    process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    GEMINI_REQUEST_TIMEOUT_MS,
+  );
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": geminiApiKey,
+      },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.7,
+        },
+      }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw Object.assign(new Error("Gemini-timeout"), {
+        geminiKind: "timeout" as const,
+      });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const bodyText = await response.text();
+  if (!response.ok) {
+    const { message, kind } = geminiHttpErrorMessage(response.status, bodyText);
+    throw Object.assign(new Error(message), { geminiKind: kind });
+  }
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(bodyText) as unknown;
+  } catch {
+    throw new Error("Gemini returnerede ugyldig JSON.");
+  }
+  return extractGeminiText(payload);
+}
+
+function resolveAiErrorMessage(error: unknown, usedGeminiDirect: boolean): string {
+  if (usedGeminiDirect && error && typeof error === "object" && "geminiKind" in error) {
+    const kind = (error as { geminiKind?: GeminiErrorKind }).geminiKind;
+    if (kind === "timeout") {
+      return "Forespørgslen til Gemini tog for lang tid. Prøv igen med færre ingredienser.";
+    }
+    if (error instanceof Error && error.message) {
+      return error.message;
+    }
+  }
+  return gatewayErrorMessage(error);
 }
 
 export async function POST(request: Request) {
@@ -217,18 +376,31 @@ export async function POST(request: Request) {
         .slice(0, 80)
     : [];
 
+  const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
+  const systemPrompt = buildSystemPrompt();
+  const userPrompt = buildUserPrompt(
+    ingredients,
+    householdSize,
+    existingTitles,
+  );
   const prompt = buildPrompt(ingredients, householdSize, existingTitles);
+
+  const usedGeminiDirect = Boolean(geminiApiKey);
 
   try {
     let text: string;
-    try {
-      const result = await callModel(prompt, PRIMARY_MODEL, true);
-      text = result.text;
-    } catch (primaryError) {
-      const result = await callModel(prompt, FALLBACK_MODEL, false);
-      text = result.text;
-      if (!text?.trim()) {
-        throw primaryError;
+    if (geminiApiKey) {
+      text = await callGeminiDirect(systemPrompt, userPrompt, geminiApiKey);
+    } else {
+      try {
+        const result = await callModel(prompt, PRIMARY_MODEL, true);
+        text = result.text;
+      } catch (primaryError) {
+        const result = await callModel(prompt, FALLBACK_MODEL, false);
+        text = result.text;
+        if (!text?.trim()) {
+          throw primaryError;
+        }
       }
     }
 
@@ -238,7 +410,9 @@ export async function POST(request: Request) {
     if (
       error instanceof SyntaxError ||
       (error instanceof Error &&
-        /Ingen opskrifter|for få gyldige/i.test(error.message))
+        /Ingen opskrifter|for få gyldige|Tomt svar|Uventet svarformat|Tom tekst|ugyldig JSON/i.test(
+          error.message,
+        ))
     ) {
       return NextResponse.json(
         {
@@ -249,9 +423,17 @@ export async function POST(request: Request) {
         { status: 502 },
       );
     }
+    const geminiKind =
+      usedGeminiDirect &&
+      error &&
+      typeof error === "object" &&
+      "geminiKind" in error
+        ? (error as { geminiKind?: GeminiErrorKind }).geminiKind
+        : undefined;
+    const status = geminiKind === "rate_limit" ? 429 : 500;
     return NextResponse.json(
-      { ok: false, error: gatewayErrorMessage(error) },
-      { status: 500 },
+      { ok: false, error: resolveAiErrorMessage(error, usedGeminiDirect) },
+      { status },
     );
   }
 }
