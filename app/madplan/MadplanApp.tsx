@@ -77,7 +77,7 @@ import {
   swapPlannedDays,
   weekFromDishIds,
 } from "./logic";
-import { storeGroupLabel } from "./cheapest-store";
+import { setActiveVerifiedOffers, storeGroupLabel } from "./cheapest-store";
 import { averageNutrition } from "./nutrition";
 import { formatCaKr } from "./price-estimate";
 import { dishMap, plannerDishes, suggestionReason } from "./recipes";
@@ -105,6 +105,8 @@ import type {
   ExtraPurchase,
 } from "./types";
 import { useMadplanState } from "./useMadplanState";
+import { useMadplanOffers } from "./useMadplanOffers";
+import { formatOffersUpdatedLabel } from "./live-offers";
 
 function groupedBuyRows(rows: ReturnType<typeof buildShoppingRows>) {
   const groups = new Map<string, typeof rows>();
@@ -298,6 +300,7 @@ export default function MadplanApp() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const stored = useMadplanState();
+  const liveOffers = useMadplanOffers();
   const [viewMode, setViewMode] = useMadplanViewMode();
   const simpelMode = viewMode === "simpel";
   const advancedMode = viewMode !== "simpel";
@@ -409,31 +412,11 @@ export default function MadplanApp() {
     state.doublePortionDays,
     dishesById,
   ]);
-  const rows = useMemo(
-    () =>
-      buildShoppingRows(
-        state.week,
-        state.freezers,
-        state.storeIds,
-        state.recipes,
-        state.pantry,
-        state.weeklyStaples,
-        planDays,
-        state.extraPurchases,
-        state.omittedShoppingKeys,
-        {
-          householdSize,
-          ...(betaMode
-            ? {
-                betaMode: true,
-                doublePortionDays: state.doublePortionDays,
-                dayServings: state.dayServings,
-                fridgeUseSoon: state.fridgeUseSoon,
-              }
-            : {}),
-        },
-      ),
-    [
+  const rows = useMemo(() => {
+    setActiveVerifiedOffers(
+      liveOffers.source === "live" ? liveOffers.offers : null,
+    );
+    return buildShoppingRows(
       state.week,
       state.freezers,
       state.storeIds,
@@ -443,13 +426,36 @@ export default function MadplanApp() {
       planDays,
       state.extraPurchases,
       state.omittedShoppingKeys,
-      householdSize,
-      betaMode,
-      state.doublePortionDays,
-      state.dayServings,
-      state.fridgeUseSoon,
-    ],
-  );
+      {
+        householdSize,
+        ...(betaMode
+          ? {
+              betaMode: true,
+              doublePortionDays: state.doublePortionDays,
+              dayServings: state.dayServings,
+              fridgeUseSoon: state.fridgeUseSoon,
+            }
+          : {}),
+      },
+    );
+  }, [
+    state.week,
+    state.freezers,
+    state.storeIds,
+    state.recipes,
+    state.pantry,
+    state.weeklyStaples,
+    planDays,
+    state.extraPurchases,
+    state.omittedShoppingKeys,
+    householdSize,
+    betaMode,
+    state.doublePortionDays,
+    state.dayServings,
+    state.fridgeUseSoon,
+    liveOffers.offers,
+    liveOffers.source,
+  ]);
   const totals = useMemo(() => shoppingTotals(rows), [rows]);
   const dayCosts = useMemo(
     () => dayBuyCosts(state.week, rows, planDays),
@@ -1114,7 +1120,13 @@ export default function MadplanApp() {
                       {store.label}
                     </button>
                     <span className="min-w-0 flex-1 text-[11px] leading-4 text-[#6B645A] sm:text-xs sm:leading-5">
-                      {flyerValidityLabel(flyer.releaseWeekday)}
+                      {flyerValidityLabel(
+                        flyer.releaseWeekday,
+                        new Date(),
+                        liveOffers.catalogs.find(
+                          (catalog) => catalog.storeId === store.id,
+                        )?.validTo,
+                      )}
                     </span>
                     <a
                       href={flyer.flyerUrl}
@@ -1223,6 +1235,11 @@ export default function MadplanApp() {
                 Tryk på en ret for at se opskriften.
               </p>
             )}
+            {formatOffersUpdatedLabel(liveOffers.updatedAt) ? (
+              <p className="mt-1 text-xs font-medium text-[#1E7A56]">
+                {formatOffersUpdatedLabel(liveOffers.updatedAt)}
+              </p>
+            ) : null}
           </div>
           <div
             className={
@@ -2204,7 +2221,13 @@ export default function MadplanApp() {
         </div>
       ) : null}
 
-      <VerifiedOffersBoard storeIds={state.storeIds} />
+      <VerifiedOffersBoard
+        storeIds={state.storeIds}
+        offers={liveOffers.offers}
+        offersValid={liveOffers.offersValid}
+        updatedAt={liveOffers.updatedAt}
+        compact={simpelMode}
+      />
 
       {recipeDish ? (
         <RecipeSheet

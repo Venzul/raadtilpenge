@@ -47,17 +47,34 @@ function formatDayMonth(day: CalendarDay): string {
   return `${day.day}/${day.month}`;
 }
 
+function formatIsoDayMonth(iso: string): string | null {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Copenhagen",
+    day: "numeric",
+    month: "numeric",
+  }).formatToParts(date);
+  const day = parts.find((part) => part.type === "day")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  if (!day || !month) return null;
+  return `${day}/${month}`;
+}
+
 export function flyerValidityLabel(
   releaseWeekday: number,
   now = new Date(),
+  liveValidTo?: string | null,
 ): string {
+  const liveThrough = liveValidTo ? formatIsoDayMonth(liveValidTo) : null;
   const today = copenhagenDay(now);
   const daysSinceStart = (weekdayOf(today) - releaseWeekday + 7) % 7;
   const currentStart = addCalendarDays(today, -daysSinceStart);
   const validThrough = addCalendarDays(currentStart, 6);
   const nextStart = addCalendarDays(currentStart, 7);
   const weekday = SHORT_WEEKDAYS[releaseWeekday] ?? "";
-  return `Gælder t.o.m. ${formatDayMonth(validThrough)} · Ny avis ${weekday} ${formatDayMonth(nextStart)}`;
+  const through = liveThrough ?? formatDayMonth(validThrough);
+  return `Gælder t.o.m. ${through} · Ny avis ${weekday} ${formatDayMonth(nextStart)}`;
 }
 
 export const STORES: StoreOption[] = [

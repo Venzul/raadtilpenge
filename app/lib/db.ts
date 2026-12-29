@@ -95,6 +95,74 @@ export async function ensureSchema(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `;
+      await db`
+        CREATE TABLE IF NOT EXISTS madplan_offer_catalogs (
+          store_id TEXT NOT NULL,
+          catalog_id TEXT NOT NULL,
+          store TEXT NOT NULL,
+          label TEXT,
+          valid_from TIMESTAMPTZ,
+          valid_to TIMESTAMPTZ,
+          offer_count INT,
+          source_url TEXT,
+          fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (store_id, catalog_id)
+        )
+      `;
+      await db`
+        CREATE TABLE IF NOT EXISTS madplan_offer_history (
+          id BIGSERIAL PRIMARY KEY,
+          store TEXT NOT NULL,
+          store_id TEXT NOT NULL,
+          item_name TEXT NOT NULL,
+          normalized_name TEXT NOT NULL,
+          brand TEXT,
+          size_text TEXT,
+          quantity_from NUMERIC,
+          quantity_to NUMERIC,
+          unit TEXT,
+          unit_price NUMERIC,
+          unit_price_unit TEXT,
+          offer_price NUMERIC NOT NULL,
+          normal_price NUMERIC,
+          valid_from TIMESTAMPTZ,
+          valid_to TIMESTAMPTZ,
+          catalog_id TEXT NOT NULL,
+          offer_id TEXT NOT NULL,
+          source_url TEXT,
+          fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          raw_json JSONB NOT NULL,
+          UNIQUE (catalog_id, offer_id)
+        )
+      `;
+      await db`
+        CREATE INDEX IF NOT EXISTS madplan_offer_history_store_idx
+        ON madplan_offer_history (store)
+      `;
+      await db`
+        CREATE INDEX IF NOT EXISTS madplan_offer_history_store_id_idx
+        ON madplan_offer_history (store_id)
+      `;
+      await db`
+        CREATE INDEX IF NOT EXISTS madplan_offer_history_normalized_name_idx
+        ON madplan_offer_history (normalized_name)
+      `;
+      await db`
+        CREATE INDEX IF NOT EXISTS madplan_offer_history_valid_from_idx
+        ON madplan_offer_history (valid_from)
+      `;
+      await db`
+        CREATE INDEX IF NOT EXISTS madplan_offer_history_valid_to_idx
+        ON madplan_offer_history (valid_to)
+      `;
+      await db`
+        CREATE INDEX IF NOT EXISTS madplan_offer_history_store_valid_idx
+        ON madplan_offer_history (store_id, valid_from, valid_to)
+      `;
+      await db`
+        CREATE INDEX IF NOT EXISTS madplan_offer_history_name_unit_idx
+        ON madplan_offer_history (normalized_name, unit_price_unit)
+      `;
     })().catch((error) => {
       schemaReady = null;
       throw error;
