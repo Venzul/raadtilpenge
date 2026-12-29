@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test:madplan-offers": "node --experimental-strip-types --test scripts/madplan-offers.test.mts",
+    "fetch:madplan-offers": "node scripts/fetch-madplan-offers.mjs",
     "import:positivliste": "node scripts/import-skats-positivliste.mjs",
     "import:positivliste:download": "node scripts/import-skats-positivliste.mjs --download",
     "import:positivliste:db": "node scripts/import-skats-positivliste.mjs --db"

@@ -2,6 +2,16 @@ import { VERIFIED_OFFERS } from "./offers";
 import { STORE_LABELS, labelsForStores } from "./stores";
 import type { StoreId, VerifiedOffer } from "./types";
 
+let activeOffers: VerifiedOffer[] | null = null;
+
+export function setActiveVerifiedOffers(offers: VerifiedOffer[] | null): void {
+  activeOffers = offers && offers.length > 0 ? offers : null;
+}
+
+function currentVerifiedOffers(): VerifiedOffer[] {
+  return activeOffers ?? VERIFIED_OFFERS;
+}
+
 export type CheapestDeal = {
   label: string;
   storeId: StoreId | null;
@@ -131,7 +141,7 @@ export function cheapestDealForItem(
   shoppingName: string,
   selectedStoreIds: StoreId[],
 ): CheapestDeal {
-  const matching = VERIFIED_OFFERS.filter((offer) =>
+  const matching = currentVerifiedOffers().filter((offer) =>
     offerMatchesShoppingItem(offer, shoppingName),
   );
   const selected = matching.filter((offer) =>

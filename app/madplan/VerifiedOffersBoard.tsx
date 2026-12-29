@@ -9,9 +9,11 @@ import {
   visibleOfferDeals,
   type OfferDeal,
 } from "./offer-discount";
+import { formatLowestSeenHint } from "../lib/madplan-offer-history";
+import { formatOffersUpdatedLabel } from "./live-offers";
 import { OFFERS_VALID, VERIFIED_OFFERS } from "./offers";
 import { mp } from "./theme";
-import type { StoreId } from "./types";
+import type { StoreId, VerifiedOffer } from "./types";
 
 const TOP_SAVINGS_LIMITS = [5, 10, 20] as const;
 type TopSavingsLimit = (typeof TOP_SAVINGS_LIMITS)[number];
@@ -38,7 +40,60 @@ function NormalPriceMeta({ deal }: { deal: OfferDeal }) {
   return <p className="mt-0.5 text-[11px] leading-4 text-[#8A8175]">{normal}</p>;
 }
 
-function TopSavings({ deals }: { deals: OfferDeal[] }) {
+function HistoryBadge({ deal }: { deal: OfferDeal }) {
+  const verdict = deal.offer.history?.verdict;
+  if (!verdict) return null;
+  const tone =
+    verdict === "godt tilbud"
+      ? "bg-[#1E7A56] text-white"
+      : verdict === "dyrere end normalt"
+        ? "bg-[#F4E1D4] text-[#9A4A24]"
+        : "bg-[#F3EFE6] text-[#6B645A]";
+  const label =
+    verdict === "godt tilbud"
+      ? "Godt tilbud"
+      : verdict === "dyrere end normalt"
+        ? "Dyrere end normalt"
+        : "Normalt tilbud";
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-tight ${tone}`}
+    >
+      {label}
+    </span>
+  );
+}
+
+function HistoryHint({
+  deal,
+  compact,
+}: {
+  deal: OfferDeal;
+  compact: boolean;
+}) {
+  const history = deal.offer.history;
+  if (!history) return null;
+  if (compact) {
+    return history.verdict === "godt tilbud" ? <HistoryBadge deal={deal} /> : null;
+  }
+  const lowest = formatLowestSeenHint(history);
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2">
+      <HistoryBadge deal={deal} />
+      {lowest ? (
+        <p className="text-[11px] leading-4 text-[#8A8175]">{lowest}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function TopSavings({
+  deals,
+  compact,
+}: {
+  deals: OfferDeal[];
+  compact: boolean;
+}) {
   const [limit, setLimit] = useState<TopSavingsLimit>(5);
   const top = topKronerDeals(deals, limit);
   if (top.length === 0) return null;
@@ -84,6 +139,7 @@ function TopSavings({ deals }: { deals: OfferDeal[] }) {
                 {deal.offer.store}
               </p>
               <NormalPriceMeta deal={deal} />
+              <HistoryHint deal={deal} compact={compact} />
             </div>
             <div className="mt-1.5 flex items-start justify-between gap-3 sm:mt-0 sm:block sm:shrink-0 sm:text-right">
               <p className="text-sm font-semibold text-[#D96B38]">
@@ -109,18 +165,30 @@ function TopSavings({ deals }: { deals: OfferDeal[] }) {
 
 export default function VerifiedOffersBoard({
   storeIds,
+  offers = VERIFIED_OFFERS,
+  offersValid = OFFERS_VALID,
+  updatedAt = null,
+  compact = false,
 }: {
   storeIds: StoreId[];
+  offers?: VerifiedOffer[];
+  offersValid?: string;
+  updatedAt?: string | null;
+  compact?: boolean;
 }) {
-  const deals = visibleOfferDeals(VERIFIED_OFFERS, storeIds);
+  const deals = visibleOfferDeals(offers, storeIds);
+  const updatedLabel = formatOffersUpdatedLabel(updatedAt);
 
   return (
     <details className={`mt-8 ${mp.cardPad}`}>
       <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-[#2A2722]">
         Verificerede tilbud i de valgte butikker
       </summary>
+      {updatedLabel ? (
+        <p className="mt-2 text-xs font-medium text-[#1E7A56]">{updatedLabel}</p>
+      ) : null}
       <p className="mt-2 text-sm leading-6 text-[#6B645A]">
-        Tilbuddene er tjekket for {OFFERS_VALID}. Størst rabat står øverst.
+        Tilbuddene er tjekket for {offersValid}. Størst rabat står øverst.
         Procenter med “ca.” er estimeret ud fra typiske normalpriser, når avisen
         ikke viser en før-pris. Butikker uden verificerede tilbud i denne uge
         vises stadig i vælgeren.
@@ -131,7 +199,7 @@ export default function VerifiedOffersBoard({
         </p>
       ) : (
         <>
-          <TopSavings deals={deals} />
+          <TopSavings deals={deals} compact={compact} />
           <ul className="mt-3 grid gap-2">
             {deals.map((deal) => (
               <li
@@ -147,6 +215,7 @@ export default function VerifiedOffersBoard({
                   </div>
                   <p className="mt-1 text-xs text-[#8A8175]">{deal.offer.store}</p>
                   <NormalPriceMeta deal={deal} />
+                  <HistoryHint deal={deal} compact={compact} />
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-3 sm:mt-0 sm:block sm:text-right">
                   <p className="text-sm font-semibold text-[#D96B38]">

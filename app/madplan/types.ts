@@ -102,6 +102,22 @@ export type FamilyRecipe = {
   prepMinutes?: number;
 };
 
+export type OfferHistoryVerdict =
+  | "godt tilbud"
+  | "normalt tilbud"
+  | "dyrere end normalt";
+
+export type OfferHistoryHint = {
+  lowestUnitPrice: number;
+  lowestUnitPriceAt: string;
+  typicalUnitPrice: number;
+  unit: string;
+  observationCount: number;
+  weekCount: number;
+  scope: "store" | "all-stores";
+  verdict: OfferHistoryVerdict;
+};
+
 export type VerifiedOffer = {
   store: string;
   storeIds: StoreId[];
@@ -109,6 +125,8 @@ export type VerifiedOffer = {
   price: string;
   /** Flyer-stated regular/normal price in kroner, when the avis lists a før-pris. */
   normalPrice?: number;
+  /** Present only when stored history is rich enough to judge the offer. */
+  history?: OfferHistoryHint;
 };
 
 export type FreezerItem = {
