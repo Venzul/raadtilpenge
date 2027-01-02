@@ -15,7 +15,7 @@ type FridgeBoardProps = {
 };
 
 export default function FridgeBoard({ items, onChange }: FridgeBoardProps) {
-  const [open, setOpen] = useState(true);
+  const [open] = useState(true);
   const [name, setName] = useState("");
   const [urgency, setUrgency] = useState<FridgeUrgency>("soon");
 
@@ -36,38 +36,9 @@ export default function FridgeBoard({ items, onChange }: FridgeBoardProps) {
   }
 
   return (
-    <section className="mt-4">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-        className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-[#CDE8D8] bg-[#ECF7F1] px-4 py-3 text-left shadow-[0_8px_24px_rgba(30,122,86,0.06)]"
-      >
-        <span>
-          <span className="block text-sm font-semibold text-[#1E7A56]">
-            Brug snart (køleskab)
-            {items.length > 0 ? ` · ${items.length}` : ""}
-          </span>
-          <span className="mt-0.5 block text-xs text-[#3F6B56]">
-            {open
-              ? "Friske eller åbne varer, der skal bruges snart"
-              : items.length > 0
-                ? items.map((item) => item.name).join(", ")
-                : "Tilføj varer, så forslagene kan bruge dem"}
-          </span>
-        </span>
-        <span
-          aria-hidden="true"
-          className={`text-lg text-[#1E7A56] transition-transform ${
-            open ? "rotate-180" : ""
-          }`}
-        >
-          ▾
-        </span>
-      </button>
-
+    <section>
       {open ? (
-        <div className={`${mp.card} mt-3 p-4`}>
+        <div>
           <form
             className="grid gap-2"
             onSubmit={(event) => {

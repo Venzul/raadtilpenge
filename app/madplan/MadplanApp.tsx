@@ -28,6 +28,7 @@ import HealthInfo, { NutritionGrid } from "./HealthInfo";
 import OnlineCartPanel from "./OnlineCartPanel";
 import PantryBoard from "./PantryBoard";
 import MadplanNav from "./MadplanNav";
+import MadplanSection, { MadplanFoldControls } from "./MadplanSection";
 import RecipeFilterBar from "./RecipeFilterBar";
 import RecipeSheet from "./RecipeSheet";
 import SyncStatusBadge from "./SyncStatusBadge";
@@ -324,9 +325,6 @@ export default function MadplanApp() {
   const [toast, setToast] = useState<string | null>(null);
   const [undoState, setUndoState] = useState<MadplanState | null>(null);
   const [copied, setCopied] = useState<"list" | "link" | "keep" | null>(null);
-  const [storesOpen, setStoresOpen] = useState(false);
-  const [busyOpen, setBusyOpen] = useState(false);
-  const [onHandOpen, setOnHandOpen] = useState(false);
   const [listView, setListView] = useState<"all" | "store">("all");
   const [weekHealthOpen, setWeekHealthOpen] = useState(false);
   const [thawOpen, setThawOpen] = useState(true);
@@ -412,6 +410,11 @@ export default function MadplanApp() {
     state.doublePortionDays,
     dishesById,
   ]);
+  useEffect(() => {
+    setActiveVerifiedOffers(
+      liveOffers.source === "live" ? liveOffers.offers : null,
+    );
+  }, [liveOffers.offers, liveOffers.source]);
   const rows = useMemo(() => {
     setActiveVerifiedOffers(
       liveOffers.source === "live" ? liveOffers.offers : null,
@@ -953,6 +956,8 @@ export default function MadplanApp() {
         <MadplanNav recipeCount={state.recipes.length} />
       ) : null}
 
+      <MadplanFoldControls />
+
       <section
         aria-live="polite"
         className="sticky top-0 z-20 -mx-4 mb-4 border-y border-[#E8E3D9] bg-[#FAF8F3] px-4 py-2 sm:mx-0 sm:rounded-2xl sm:border"
@@ -1081,27 +1086,17 @@ export default function MadplanApp() {
 
       {advancedMode ? (
       <div className="mb-5 grid gap-2">
-        <section className={`${mp.card} px-3 py-2`}>
-          <button
-            type="button"
-            aria-expanded={storesOpen}
-            onClick={() => setStoresOpen((current) => !current)}
-            className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
-          >
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-[#2A2722]">Butikker</span>
-              <span className="block truncate text-xs text-[#6B645A]">
-                {selectedStoreLabels.length > 0
-                  ? selectedStoreLabels.join(", ")
-                  : "Ingen valgt"}
-              </span>
-            </span>
-            <span className="shrink-0 rounded-full bg-[#ECF7F1] px-3 py-1 text-xs font-semibold text-[#1E7A56]">
-              {storesOpen ? "Luk" : "Ændr"}
-            </span>
-          </button>
-          {storesOpen ? (
-            <div className="mt-2 grid gap-2 pb-2">
+        <MadplanSection
+          id="stores"
+          title="Butikker"
+          subtitle={
+            selectedStoreLabels.length > 0
+              ? selectedStoreLabels.join(", ")
+              : "Ingen valgt"
+          }
+          className="mt-0"
+        >
+            <div className="grid gap-2">
               {STORES.map((store) => {
                 const active = state.storeIds.includes(store.id);
                 const flyer = STORE_FLYERS[store.id];
@@ -1123,9 +1118,12 @@ export default function MadplanApp() {
                       {flyerValidityLabel(
                         flyer.releaseWeekday,
                         new Date(),
-                        liveOffers.catalogs.find(
-                          (catalog) => catalog.storeId === store.id,
-                        )?.validTo,
+                        liveOffers.storeValidity.find(
+                          (entry) => entry.storeId === store.id,
+                        )?.validTo ??
+                          liveOffers.catalogs.find(
+                            (catalog) => catalog.storeId === store.id,
+                          )?.validTo,
                       )}
                     </span>
                     <a
@@ -1142,33 +1140,23 @@ export default function MadplanApp() {
                 );
               })}
             </div>
-          ) : null}
-        </section>
+        </MadplanSection>
 
-        <section className={`${mp.card} px-3 py-2`}>
-          <button
-            type="button"
-            aria-expanded={busyOpen}
-            onClick={() => setBusyOpen((current) => !current)}
-            className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
-          >
-            <span>
-              <span className="block text-sm font-semibold text-[#2A2722]">Travle dage</span>
-              <span className="block text-xs text-[#6B645A]">
-                {state.busyDays.length > 0
-                  ? state.busyDays
-                      .map((dayId) => WEEKDAYS.find((day) => day.id === dayId)?.label)
-                      .join(", ")
-                  : "Hurtig ret på travle dage"}
-              </span>
-            </span>
-            <span className="shrink-0 rounded-full bg-[#FFF1EA] px-3 py-1 text-xs font-semibold text-[#D96B38]">
-              {busyOpen ? "Luk" : "Vælg"}
-            </span>
-          </button>
-          {busyOpen ? (
-            <div className="pb-2">
-              <div className="mt-2 flex flex-wrap gap-2">
+        <MadplanSection
+          id="busy-days"
+          title="Travle dage"
+          subtitle={
+            state.busyDays.length > 0
+              ? state.busyDays
+                  .map((dayId) => WEEKDAYS.find((day) => day.id === dayId)?.label)
+                  .join(", ")
+              : "Hurtig ret på travle dage"
+          }
+          tone="warm"
+          className="mt-0"
+        >
+            <div>
+              <div className="flex flex-wrap gap-2">
                 {WEEKDAYS.map((day) => {
                   const active = state.busyDays.includes(day.id);
                   const note = busyNoteForDay(day.id);
@@ -1202,22 +1190,27 @@ export default function MadplanApp() {
                 </p>
               ) : null}
             </div>
-          ) : null}
-        </section>
+        </MadplanSection>
 
-        <RecipeFilterBar
-          filter={recipeFilter}
-          matchCount={matchingDishCount}
-          totalCount={plannerDishCount}
-          onChange={updateRecipeFilter}
-        />
+        <MadplanSection id="filters" title="Filtre" className="mt-0">
+          <RecipeFilterBar
+            filter={recipeFilter}
+            matchCount={matchingDishCount}
+            totalCount={plannerDishCount}
+            onChange={updateRecipeFilter}
+          />
+        </MadplanSection>
       </div>
       ) : null}
 
-      <section className="scroll-mt-36">
+      <MadplanSection
+        id="week-plan"
+        title="Ugens madplan"
+        subtitle={`${weekInfo.headerLabel} · uge ${weekInfo.weekNumber}`}
+        className="scroll-mt-36"
+      >
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className={mp.heading}>Ugens madplan</h2>
             <p className="mt-1 flex flex-wrap items-center gap-2 text-sm leading-6 text-[#6B645A]">
               <span className="inline-flex rounded-full bg-[#ECF7F1] px-2.5 py-1 text-xs font-semibold text-[#1E7A56]">
                 Uge {weekInfo.weekNumber}
@@ -1832,12 +1825,16 @@ export default function MadplanApp() {
             ) : null}
           </div>
         ) : null}
-      </section>
+      </MadplanSection>
 
-      <section className="mt-8 scroll-mt-36">
+      <MadplanSection
+        id="shopping"
+        title="Indkøbsliste"
+        subtitle={`${totals.buyCount} varer at købe`}
+        className="scroll-mt-36"
+      >
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className={mp.heading}>Indkøbsliste</h2>
             <p className="mt-1 text-sm leading-6 text-[#6B645A]">
               {totals.buyCount} varer at købe. Varer fra fryseren og tørlageret
               er samlet for sig, så I kun køber det, der mangler.
@@ -1898,50 +1895,57 @@ export default function MadplanApp() {
               </p>
             )}
           </div>
-          {advancedMode ? (
-            <div className={`${mp.cardPad} bg-[#ECF7F1]`}>
-              <div className="flex flex-wrap items-center gap-1">
-                <p className="text-sm text-[#1E7A56]">Sundhed</p>
-                <HealthInfo title="Ugens sundhed">
-                  <p className="font-medium">Sådan er ugens karakter sat</p>
-                  <p className="mt-1">{weekHealth.reason}</p>
-                  <p className="mt-1">{weekHealth.tip}</p>
-                  {weekNutrition ? (
-                    <NutritionGrid
-                      label="Gns. pr. aftensmåltid"
-                      kcal={weekNutrition.kcal}
-                      protein={weekNutrition.protein}
-                      carbs={weekNutrition.carbs}
-                      fat={weekNutrition.fat}
-                      fiber={weekNutrition.fiber}
-                      note={weekNutrition.sourceNote}
-                    />
-                  ) : null}
-                </HealthInfo>
-              </div>
-              <p className="mt-1 text-xl font-semibold text-[#1E7A56]">
-                {health.score}/10 · {health.grade}
-              </p>
-              <p className="mt-1 text-sm leading-6 text-[#3F6B56]">
-                {health.summary}
-              </p>
-            </div>
-          ) : null}
         </div>
 
+        {advancedMode ? (
+          <MadplanSection
+            id="health"
+            title="Sundhed"
+            subtitle={`${health.score}/10 · ${health.grade}`}
+            tone="green"
+          >
+            <div className="flex flex-wrap items-center gap-1">
+              <HealthInfo title="Ugens sundhed">
+                <p className="font-medium">Sådan er ugens karakter sat</p>
+                <p className="mt-1">{weekHealth.reason}</p>
+                <p className="mt-1">{weekHealth.tip}</p>
+                {weekNutrition ? (
+                  <NutritionGrid
+                    label="Gns. pr. aftensmåltid"
+                    kcal={weekNutrition.kcal}
+                    protein={weekNutrition.protein}
+                    carbs={weekNutrition.carbs}
+                    fat={weekNutrition.fat}
+                    fiber={weekNutrition.fiber}
+                    note={weekNutrition.sourceNote}
+                  />
+                ) : null}
+              </HealthInfo>
+            </div>
+            <p className="mt-1 text-xl font-semibold text-[#1E7A56]">
+              {health.score}/10 · {health.grade}
+            </p>
+            <p className="mt-1 text-sm leading-6 text-[#3F6B56]">
+              {health.summary}
+            </p>
+          </MadplanSection>
+        ) : null}
+
         {betaMode ? (
-          <WeekBudget
-            buyTotal={totals.buyTotal}
-            budget={
-              typeof state.weeklyBudgetDkk === "number"
-                ? state.weeklyBudgetDkk
-                : null
-            }
-            adaptMessage={budgetMessage}
-            onToggle={toggleWeeklyBudget}
-            onChange={updateWeeklyBudget}
-            onAdapt={adaptToBudget}
-          />
+          <MadplanSection id="budget" title="Ugebudget" tone="green">
+            <WeekBudget
+              buyTotal={totals.buyTotal}
+              budget={
+                typeof state.weeklyBudgetDkk === "number"
+                  ? state.weeklyBudgetDkk
+                  : null
+              }
+              adaptMessage={budgetMessage}
+              onToggle={toggleWeeklyBudget}
+              onChange={updateWeeklyBudget}
+              onAdapt={adaptToBudget}
+            />
+          </MadplanSection>
         ) : null}
 
         {betaMode ? (
@@ -1992,8 +1996,7 @@ export default function MadplanApp() {
           </div>
         ) : null}
 
-        <div className="mt-4">
-          <h3 className="mb-2 text-sm font-semibold text-[#2A2722]">Skal købes</h3>
+        <MadplanSection id="shopping-buy" title="Skal købes" className="mt-3">
           {betaMode && shoppingGroupBy !== "standard" ? (
             <div className="space-y-3">
               {groupedBuyList.map(([group, groupRows]) => (
@@ -2060,8 +2063,14 @@ export default function MadplanApp() {
           )}
             </>
           )}
+        </MadplanSection>
           {omittedRecipeRows.length > 0 ? (
-            <ul className="mt-3 divide-y divide-[#E8E3D9] overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
+            <MadplanSection
+              id="shopping-omitted"
+              title="Undlades"
+              subtitle={`${omittedRecipeRows.length} varer`}
+            >
+            <ul className="divide-y divide-[#E8E3D9] overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
               {omittedRecipeRows.map((row) => (
                 <ShoppingListItem
                   key={row.id}
@@ -2070,17 +2079,22 @@ export default function MadplanApp() {
                 />
               ))}
             </ul>
+            </MadplanSection>
           ) : null}
+          <MadplanSection id="shopping-staples" title="Faste ugevarer">
           <WeeklyStaplesBoard
             staples={state.weeklyStaples}
             pricedRows={weeklyBuyRows}
             onChange={updateWeeklyStaples}
           />
+          </MadplanSection>
+          <MadplanSection id="shopping-extra" title="Ekstra tilkøb">
           <ExtraPurchasesBoard
             items={state.extraPurchases}
             pricedRows={extraBuyRows}
             onChange={updateExtraPurchases}
           />
+          </MadplanSection>
           <div className={`${mp.cardPad} mt-3 bg-[#FFF1EA]`}>
             <p className="text-sm text-[#8A3E1C]">I alt for Skal købes</p>
             <p className="mt-1 text-2xl font-semibold text-[#D96B38]">
@@ -2094,38 +2108,23 @@ export default function MadplanApp() {
               {formatCaKr(totals.estimateTotal)} estimeret
             </p>
           </div>
-        </div>
 
         {advancedMode && onHandRows.length > 0 ? (
-          <div className="mt-4 overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
-            <button
-              type="button"
-              aria-expanded={onHandOpen}
-              onClick={() => setOnHandOpen((current) => !current)}
-              className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left"
-            >
-              <span>
-                <span className="block text-sm font-semibold text-[#2A2722]">
-                  {betaMode
-                    ? "Har allerede (fryser, tørlager & køleskab)"
-                    : "Har allerede (fryser & tørlager)"}
-                </span>
-                <span className="block text-xs text-[#6B645A]">
-                  {onHandRows.length} varer I ikke behøver at købe
-                </span>
-              </span>
-              <span className="text-sm font-medium text-[#1E7A56]">
-                {onHandOpen ? "Skjul" : "Vis"}
-              </span>
-            </button>
-            {onHandOpen ? (
-              <ul className="divide-y divide-[#E8E3D9] border-t border-[#E8E3D9]">
+          <MadplanSection
+            id="shopping-onhand"
+            title={
+              betaMode
+                ? "Har allerede (fryser, tørlager & køleskab)"
+                : "Har allerede (fryser & tørlager)"
+            }
+            subtitle={`${onHandRows.length} varer I ikke behøver at købe`}
+          >
+              <ul className="divide-y divide-[#E8E3D9] overflow-hidden rounded-2xl border border-[#E8E3D9] bg-white">
                 {onHandRows.map((row) => (
                   <ShoppingListItem key={row.id} row={row} />
                 ))}
               </ul>
-            ) : null}
-          </div>
+          </MadplanSection>
         ) : null}
 
         {advancedMode ? (
@@ -2164,23 +2163,30 @@ export default function MadplanApp() {
             </a>
           </div>
         ) : null}
-      </section>
+      </MadplanSection>
 
       {betaMode ? (
-        <FridgeBoard
-          items={state.fridgeUseSoon ?? []}
-          onChange={updateFridgeUseSoon}
-        />
+        <MadplanSection id="fridge" title="Brug snart (køleskab)" tone="green">
+          <FridgeBoard
+            items={state.fridgeUseSoon ?? []}
+            onChange={updateFridgeUseSoon}
+          />
+        </MadplanSection>
       ) : null}
       {advancedMode ? (
-        <FreezerBoard freezers={state.freezers} onChange={updateFreezers} />
+        <MadplanSection id="freezers" title="Frysere" tone="ice">
+          <FreezerBoard freezers={state.freezers} onChange={updateFreezers} />
+        </MadplanSection>
       ) : null}
       {advancedMode ? (
-        <PantryBoard pantry={state.pantry} onChange={updatePantry} />
+        <MadplanSection id="pantry" title="Tørlager" tone="pantry">
+          <PantryBoard pantry={state.pantry} onChange={updatePantry} />
+        </MadplanSection>
       ) : null}
 
       {advancedMode ? (
-        <div className="mt-6 flex flex-wrap gap-2">
+        <MadplanSection id="backup" title="Backup">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => downloadJson(state)}
@@ -2219,12 +2225,14 @@ export default function MadplanApp() {
             }}
           />
         </div>
+        </MadplanSection>
       ) : null}
 
       <VerifiedOffersBoard
         storeIds={state.storeIds}
         offers={liveOffers.offers}
         offersValid={liveOffers.offersValid}
+        storeValidity={liveOffers.storeValidity}
         updatedAt={liveOffers.updatedAt}
         compact={simpelMode}
       />

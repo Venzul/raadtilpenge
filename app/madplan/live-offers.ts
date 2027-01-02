@@ -1,6 +1,7 @@
 import { VERIFIED_OFFERS, OFFERS_VALID } from "./offers";
 import { setActiveVerifiedOffers } from "./cheapest-store";
-import type { StoreId, VerifiedOffer } from "./types";
+import { storeIdsFromLabel } from "./stores";
+import type { OfferHistoryHint, StoreId, VerifiedOffer } from "./types";
 
 export type LiveOfferCatalog = {
   storeId: StoreId;
@@ -11,9 +12,17 @@ export type LiveOfferCatalog = {
   validTo: string | null;
 };
 
+export type StoreOfferValidity = {
+  storeId: StoreId;
+  store: string;
+  validTo: string | null;
+  label: string | null;
+};
+
 export type MadplanOffersState = {
   offers: VerifiedOffer[];
   offersValid: string;
+  storeValidity: StoreOfferValidity[];
   updatedAt: string | null;
   source: "live" | "fallback";
   catalogs: LiveOfferCatalog[];
@@ -23,6 +32,7 @@ export type MadplanOffersState = {
 const FALLBACK_STATE: MadplanOffersState = {
   offers: VERIFIED_OFFERS,
   offersValid: OFFERS_VALID,
+  storeValidity: [],
   updatedAt: null,
   source: "fallback",
   catalogs: [],
@@ -74,23 +84,61 @@ export function formatOffersUpdatedLabel(
   return `Tilbud opdateret ${formatted}`;
 }
 
+function decodeOffers(raw: unknown): VerifiedOffer[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  if (Array.isArray(raw[0])) {
+    return raw
+      .map((entry) => {
+        if (!Array.isArray(entry) || entry.length < 3) return null;
+        const store = String(entry[0] ?? "");
+        const item = String(entry[1] ?? "");
+        const price = String(entry[2] ?? "");
+        if (!store || !item || !price) return null;
+        const offer: VerifiedOffer = {
+          store,
+          storeIds: storeIdsFromLabel(store),
+          item,
+          price,
+        };
+        if (typeof entry[3] === "number") offer.normalPrice = entry[3];
+        if (entry[4] && typeof entry[4] === "object") {
+          offer.history = entry[4] as OfferHistoryHint;
+        }
+        return offer;
+      })
+      .filter((offer): offer is VerifiedOffer => offer !== null);
+  }
+  return raw.filter((entry): entry is VerifiedOffer => {
+    if (!entry || typeof entry !== "object") return false;
+    const offer = entry as VerifiedOffer;
+    return Boolean(offer.store && offer.item && offer.price);
+  }).map((offer) => ({
+    ...offer,
+    storeIds:
+      Array.isArray(offer.storeIds) && offer.storeIds.length > 0
+        ? offer.storeIds
+        : storeIdsFromLabel(offer.store),
+  }));
+}
+
 export async function pullMadplanOffers(): Promise<void> {
   try {
-    const response = await fetch("/api/madplan/offers", { cache: "no-store" });
+    const response = await fetch("/api/madplan/offers");
     const payload = (await response.json()) as {
       ok?: boolean;
       source?: "live" | "fallback";
       updatedAt?: string | null;
       offersValid?: string | null;
+      storeValidity?: StoreOfferValidity[];
       catalogs?: LiveOfferCatalog[];
-      offers?: VerifiedOffer[];
+      offers?: unknown;
     };
+    const offers = decodeOffers(payload.offers);
     if (
       !response.ok ||
       !payload.ok ||
       payload.source !== "live" ||
-      !Array.isArray(payload.offers) ||
-      payload.offers.length === 0
+      offers.length === 0
     ) {
       applyState({
         ...FALLBACK_STATE,
@@ -100,8 +148,11 @@ export async function pullMadplanOffers(): Promise<void> {
       return;
     }
     applyState({
-      offers: payload.offers,
+      offers,
       offersValid: payload.offersValid || OFFERS_VALID,
+      storeValidity: Array.isArray(payload.storeValidity)
+        ? payload.storeValidity
+        : [],
       updatedAt: payload.updatedAt ?? null,
       source: "live",
       catalogs: Array.isArray(payload.catalogs) ? payload.catalogs : [],

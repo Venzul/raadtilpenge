@@ -2,6 +2,7 @@
 
 import AiRecipeFinder from "./AiRecipeFinder";
 import MadplanNav from "./MadplanNav";
+import MadplanSection, { MadplanFoldControls } from "./MadplanSection";
 import RecipeCatalog from "./RecipeCatalog";
 import SyncStatusBadge from "./SyncStatusBadge";
 import { applySuggestions } from "./logic";
@@ -37,7 +38,14 @@ export default function RecipesApp() {
         <SyncStatusBadge />
       </header>
       <MadplanNav recipeCount={state.recipes.length} />
-      <AiRecipeFinder state={state} onPersist={persist} />
+      <MadplanFoldControls />
+      <MadplanSection
+        id="ai-recipes"
+        title="Få 10 AI-opskriftsforslag ud fra dine ingredienser"
+        tone="green"
+      >
+        <AiRecipeFinder state={state} onPersist={persist} />
+      </MadplanSection>
       <RecipeCatalog recipes={state.recipes} onChange={updateRecipes} />
     </main>
   );

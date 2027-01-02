@@ -15,7 +15,7 @@ function newId() {
 }
 
 export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) {
-  const [open, setOpen] = useState(false);
+  const [open] = useState(true);
   const [view, setView] = useState<"both" | "1" | "2">("both");
   const [query, setQuery] = useState("");
   const summary = useMemo(() => freezerSummary(freezers), [freezers]);
@@ -78,31 +78,10 @@ export default function FreezerBoard({ freezers, onChange }: FreezerBoardProps) 
   );
 
   return (
-    <section className="mt-4">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-        className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-[#C9E4EE] bg-[#EBF6FA] px-4 py-3 text-left shadow-[0_8px_24px_rgba(30,107,135,0.06)]"
-      >
-        <span>
-          <span className="block text-sm font-semibold text-[#1E6B87]">
-            Frysere · Fryser 1 & 2 ({summary.totalQty} varer)
-          </span>
-          <span className="mt-0.5 block text-xs text-[#4E7F90]">
-            {open ? "Skjul skuffer og indhold" : "Åbn for at rette indhold"}
-          </span>
-        </span>
-        <span
-          aria-hidden="true"
-          className={`text-lg text-[#1E6B87] transition-transform ${
-            open ? "rotate-180" : ""
-          }`}
-        >
-          ▾
-        </span>
-      </button>
-
+    <section>
+      <p className="mb-3 text-sm leading-6 text-[#6B645A]">
+        Fryser 1 & 2 ({summary.totalQty} varer)
+      </p>
       {open ? (
         <>
       <div className="mb-3 mt-3 flex flex-wrap items-end justify-between gap-3">

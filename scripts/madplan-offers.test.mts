@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import {
   computeTjekUnitPrice,
   isCurrentCatalog,
+  isGroceryOfferName,
+  isLongRunningCatalog,
   normalizeOfferName,
   oreToKroner,
   parseNemligProduct,
@@ -129,6 +131,34 @@ describe("madplan offer parsing", () => {
         },
         now,
       ),
+      false,
+    );
+  });
+
+  it("treats long-running catalogs separately from weekly flyers", () => {
+    assert.equal(
+      isLongRunningCatalog(
+        "2026-09-29T22:00:00.000Z",
+        "2027-12-31T22:59:59.000Z",
+      ),
+      true,
+    );
+    assert.equal(
+      isLongRunningCatalog(
+        "2027-01-01T23:00:00.000Z",
+        "2027-01-09T22:59:59.000Z",
+      ),
+      false,
+    );
+  });
+
+  it("keeps grocery offers and drops obvious nonfood flyer items", () => {
+    assert.equal(isGroceryOfferName("Hakket oksekød (400 g)"), true);
+    assert.equal(isGroceryOfferName("Mørbradgryde (450 g)"), true);
+    assert.equal(isGroceryOfferName("SILVERCREST Håndstøvsuger (1 pcs)"), false);
+    assert.equal(isGroceryOfferName("CRIVIT Sportssko (1 pcs)"), false);
+    assert.equal(
+      isGroceryOfferName("Spar 720 kr. på internet fra eesyy (1 pcs)"),
       false,
     );
   });

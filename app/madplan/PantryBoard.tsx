@@ -19,7 +19,7 @@ function newId() {
 }
 
 export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
-  const [open, setOpen] = useState(false);
+  const [open] = useState(true);
   const [query, setQuery] = useState("");
   const [targetShelfId, setTargetShelfId] = useState(pantry[0]?.id ?? "p-s6");
   const summary = useMemo(() => pantrySummary(pantry), [pantry]);
@@ -105,30 +105,10 @@ export default function PantryBoard({ pantry, onChange }: PantryBoardProps) {
   }
 
   return (
-    <section className="mt-4">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-        className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-[#EBD7B0] bg-[#FDF5E6] px-4 py-3 text-left shadow-[0_8px_24px_rgba(154,91,19,0.06)]"
-      >
-        <span>
-          <span className="block text-sm font-semibold text-[#9A5B13]">
-            Tørlager ({summary.totalQty} varer)
-          </span>
-          <span className="mt-0.5 block text-xs text-[#A67A3A]">
-            {open ? "Skjul hylder og indhold" : "Åbn for at rette indhold"}
-          </span>
-        </span>
-        <span
-          aria-hidden="true"
-          className={`text-lg text-[#9A5B13] transition-transform ${
-            open ? "rotate-180" : ""
-          }`}
-        >
-          ▾
-        </span>
-      </button>
+    <section>
+      <p className="mb-3 text-sm leading-6 text-[#6B645A]">
+        {summary.totalQty} varer på hylderne
+      </p>
 
       {open ? (
         <>

@@ -1,10 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import {
   DEFAULT_RECIPE_FILTER,
   healthGrade,
-  recipeFilterActiveCount,
   recipeFilterIsActive,
 } from "./logic";
 import { mp } from "./theme";
@@ -45,12 +43,8 @@ export default function RecipeFilterBar({
   sort = "standard",
   onSortChange,
 }: RecipeFilterBarProps) {
-  const [open, setOpen] = useState(false);
   const minHealth = filter.minHealth;
   const catalog = variant === "catalog";
-  const activeCount = recipeFilterActiveCount(
-    catalog ? { ...filter, catalogOnly: false } : filter,
-  );
   const sortActive = catalog && sort !== "standard";
   const active = recipeFilterIsActive(
     catalog ? { ...filter, catalogOnly: false } : filter,
@@ -60,9 +54,6 @@ export default function RecipeFilterBar({
     : matchCount === 1
       ? "1 ret matcher"
       : `${matchCount} retter matcher`;
-  const activeLabel = activeCount + (sortActive ? 1 : 0) === 1
-    ? "1 aktiv"
-    : `${activeCount + (sortActive ? 1 : 0)} aktive`;
 
   function toggleTag(tag: RecipeTag) {
     onChange({
@@ -79,40 +70,7 @@ export default function RecipeFilterBar({
   }
 
   return (
-    <section className={`${mp.card} px-3 py-2`}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-        className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
-      >
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold text-[#2A2722]">
-            {active
-              ? `Filter (${activeLabel} · ${matchLabel})`
-              : "Opskriftsfilter"}
-          </span>
-          <span className="block truncate text-xs text-[#6B645A]">
-            {catalog
-              ? matchLabel
-              : active
-                ? `${healthLabel(minHealth)} · ${matchCount} af ${totalCount}`
-                : `Alle retter · ${matchLabel}`}
-          </span>
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          {active ? (
-            <span className="rounded-full bg-[#ECF7F1] px-2.5 py-1 text-[11px] font-semibold text-[#1E7A56]">
-              {activeCount + (sortActive ? 1 : 0)}
-            </span>
-          ) : null}
-          <span className="rounded-full bg-[#ECF7F1] px-3 py-1 text-xs font-semibold text-[#1E7A56]">
-            {open ? "Luk" : "Ændr"}
-          </span>
-        </span>
-      </button>
-
-      {open ? (
+    <section>
         <div className="space-y-3 pb-2 pt-1">
           <div>
             <div className="flex flex-wrap items-end justify-between gap-2">
@@ -247,7 +205,6 @@ export default function RecipeFilterBar({
             </button>
           ) : null}
         </div>
-      ) : null}
     </section>
   );
 }

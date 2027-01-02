@@ -185,15 +185,32 @@ export function serializeState(state: MadplanState): string {
   return JSON.stringify(state);
 }
 
+let parsedCacheRaw: string | null = null;
+let parsedCacheState: MadplanState | null = null;
+
 export function parseState(raw: string | null): MadplanState {
-  if (!raw) return createDefaultState();
+  if (raw && parsedCacheRaw === raw && parsedCacheState) return parsedCacheState;
+  if (!raw) {
+    const fallback = createDefaultState();
+    parsedCacheRaw = raw;
+    parsedCacheState = fallback;
+    return fallback;
+  }
   try {
     const parsed = JSON.parse(raw) as unknown;
-    if (isState(parsed)) return withDefaults(parsed);
+    if (isState(parsed)) {
+      const next = withDefaults(parsed);
+      parsedCacheRaw = raw;
+      parsedCacheState = next;
+      return next;
+    }
   } catch {
     // Ignore broken local copies and fall back to the starter inventory.
   }
-  return createDefaultState();
+  const fallback = createDefaultState();
+  parsedCacheRaw = raw;
+  parsedCacheState = fallback;
+  return fallback;
 }
 
 function emitChange() {
@@ -267,7 +284,7 @@ function schedulePush(state: MadplanState) {
   if (pushTimer) window.clearTimeout(pushTimer);
   pushTimer = window.setTimeout(() => {
     void pushRemote(state);
-  }, 350);
+  }, 700);
 }
 
 export async function pullRemoteMadplan(): Promise<void> {
