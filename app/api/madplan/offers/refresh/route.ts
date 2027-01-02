@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { cronSecretConfigured, isCronAuthorized } from "../../../../lib/cron-auth";
 import { hasDatabase } from "../../../../lib/db";
@@ -19,6 +20,7 @@ async function handleRefresh(request: Request) {
 
   try {
     const result = await refreshMadplanOffers();
+    revalidatePath("/api/madplan/offers");
     const failed = result.stores.filter((store) => !store.ok);
     return NextResponse.json({
       ok: failed.length === 0,

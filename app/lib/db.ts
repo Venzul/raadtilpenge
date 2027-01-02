@@ -163,6 +163,13 @@ export async function ensureSchema(): Promise<void> {
         CREATE INDEX IF NOT EXISTS madplan_offer_history_name_unit_idx
         ON madplan_offer_history (normalized_name, unit_price_unit)
       `;
+      await db`
+        CREATE TABLE IF NOT EXISTS madplan_offer_snapshot (
+          id TEXT PRIMARY KEY,
+          payload JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
     })().catch((error) => {
       schemaReady = null;
       throw error;

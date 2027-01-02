@@ -131,9 +131,23 @@ function judgeFromObservations(
   };
 }
 
+export function indexHistoryObservations(
+  observations: HistoryObservation[],
+): Map<string, HistoryObservation[]> {
+  const index = new Map<string, HistoryObservation[]>();
+  for (const observation of observations) {
+    const key = `${observation.normalizedName}\0${observation.unitPriceUnit}`;
+    const list = index.get(key) ?? [];
+    list.push(observation);
+    index.set(key, list);
+  }
+  return index;
+}
+
 export function judgeOfferAgainstHistory(
   current: CurrentOfferForHistory,
   observations: HistoryObservation[],
+  indexed?: Map<string, HistoryObservation[]>,
 ): OfferHistoryJudgement | null {
   if (
     current.unitPrice === null ||
@@ -143,7 +157,10 @@ export function judgeOfferAgainstHistory(
     return null;
   }
 
-  const sameStore = comparableEarlier(current, observations, true);
+  const pool = indexed
+    ? (indexed.get(`${current.normalizedName}\0${current.unitPriceUnit}`) ?? [])
+    : observations;
+  const sameStore = comparableEarlier(current, pool, true);
   const storeJudgement = judgeFromObservations(
     current.unitPrice,
     current.unitPriceUnit,
@@ -152,7 +169,7 @@ export function judgeOfferAgainstHistory(
   );
   if (storeJudgement) return storeJudgement;
 
-  const acrossStores = comparableEarlier(current, observations, false);
+  const acrossStores = comparableEarlier(current, pool, false);
   return judgeFromObservations(
     current.unitPrice,
     current.unitPriceUnit,

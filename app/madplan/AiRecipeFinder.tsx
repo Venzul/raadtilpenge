@@ -228,17 +228,8 @@ export default function AiRecipeFinder({ state, onPersist }: AiRecipeFinderProps
   }
 
   return (
-    <section
-      className={`mt-6 ${mp.cardPad} bg-[#FAF8F4]`}
-      aria-labelledby="ai-opskrifter-heading"
-    >
-      <h2
-        id="ai-opskrifter-heading"
-        className="text-lg font-semibold tracking-tight text-[#2A2722]"
-      >
-        Få 10 AI-opskriftsforslag ud fra dine ingredienser
-      </h2>
-      <p className="mt-1 text-sm leading-6 text-[#6B645A]">
+    <section aria-labelledby="ai-opskrifter-heading">
+      <p id="ai-opskrifter-heading" className="text-sm leading-6 text-[#6B645A]">
         Har I kød eller grønt i fryseren og mangler inspiration? Skriv hvad I
         har — AI foreslår 10 hverdagsretter, som I kan gemme eller lægge direkte
         på madplanen.

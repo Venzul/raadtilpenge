@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import DishHealthBadge from "./DishHealthBadge";
+import MadplanSection from "./MadplanSection";
 import RecipeFilterBar from "./RecipeFilterBar";
 import { DEFAULT_RECIPE_FILTER } from "./logic";
 import {
@@ -189,7 +190,12 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
   }
 
   return (
-    <section>
+    <>
+    <MadplanSection
+      id="recipe-catalog"
+      title="Opskriftskartotek"
+      subtitle={`${recipes.length} gemte opskrifter`}
+    >
       <label className="block text-sm font-medium text-[#2A2722]">
         Søg i kartoteket
         <input
@@ -309,9 +315,10 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
           ))}
         </ul>
       )}
+    </MadplanSection>
 
-      <div className={`mt-6 ${mp.cardPad}`}>
-        <h2 className="font-semibold text-[#2A2722]">Importér fra link</h2>
+      <MadplanSection id="recipe-import" title="Importér fra link">
+        <h2 className="sr-only">Importér fra link</h2>
         <p className="mt-1 text-sm leading-6 text-[#6B645A]">
           Indsæt et link til en opskrift. Titel, ingredienser, tid og tags
           udfyldes, så I kan rette dem inden I gemmer.
@@ -335,12 +342,13 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
         {importError ? (
           <p className="mt-2 text-sm text-[#B42318]">{importError}</p>
         ) : null}
-      </div>
+      </MadplanSection>
 
-      <div id="opskrift-form" className={`mt-4 ${mp.cardPad}`}>
-        <h3 className="font-semibold text-[#2A2722]">
-          {editingId ? "Ret opskrift" : "Tilføj opskrift"}
-        </h3>
+      <MadplanSection
+        id="recipe-form"
+        title={editingId ? "Ret opskrift" : "Tilføj opskrift"}
+      >
+      <div id="opskrift-form">
         <div className="mt-3 grid gap-3">
           <input
             value={form.title}
@@ -416,6 +424,7 @@ export default function RecipeCatalog({ recipes, onChange }: RecipeCatalogProps)
           </div>
         </div>
       </div>
-    </section>
+      </MadplanSection>
+    </>
   );
 }

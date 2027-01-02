@@ -1065,12 +1065,13 @@ function shoppingDisplayName(name: string, quantity: number): string {
 function applyDealToRow(
   row: ShoppingRow,
   storeIds: StoreId[],
-): void {
+): ReturnType<typeof cheapestDealForItem> {
   const deal = cheapestDealForItem(row.name, storeIds);
   row.cheapestStoreLabel = deal.label;
   row.cheapestStoreId = deal.storeId;
   row.cheapestStoreIds = deal.storeIds;
   row.otherStoreNote = deal.otherStoreNote;
+  return deal;
 }
 
 function priceBuyRow(
@@ -1079,8 +1080,7 @@ function priceBuyRow(
   customPrice: number | null = null,
   allowFractional = false,
 ): void {
-  applyDealToRow(row, storeIds);
-  const dealPrice = cheapestDealForItem(row.name, storeIds).price;
+  const dealPrice = applyDealToRow(row, storeIds).price;
   const quantity = allowFractional
     ? Math.max(0.5, row.quantity)
     : Math.max(1, row.quantity);

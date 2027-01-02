@@ -54,6 +54,32 @@ export const OFFER_STORES: OfferStoreConfig[] = [
 const EXCLUDED_CATALOG_LABEL =
   /legetøj|legetoj|opskrift|inspiration|madskole|mad ud af huset|julekatalog|nonfood|\bvin\b/i;
 
+const NON_GROCERY_ITEM =
+  /\b(støvsuger|jakke|skibukser|sweatjakke|sweatbukser|sportssko|sko|legetøj|legetoj|lampe|sensorlampe|notesbog|køkkenkniv|kokkenkniv|håndstøvsuger|robotstøvsuger|vinduesstøvsuger|expander|mavehjul|crepepande|internet|eesyy|gavekort|smartphone|høretelefoner|computer)\b/i;
+
+export function isGroceryOfferName(itemName: string): boolean {
+  return !NON_GROCERY_ITEM.test(itemName);
+}
+
+export function catalogDurationDays(
+  validFrom: string | null | undefined,
+  validTo: string | null | undefined,
+): number | null {
+  if (!validFrom || !validTo) return null;
+  const start = Date.parse(validFrom);
+  const end = Date.parse(validTo);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+  return (end - start) / 86_400_000;
+}
+
+export function isLongRunningCatalog(
+  validFrom: string | null | undefined,
+  validTo: string | null | undefined,
+): boolean {
+  const days = catalogDurationDays(validFrom, validTo);
+  return days !== null && days > 21;
+}
+
 const NEMLIG_SKIP_LISTS = new Set([
   "husholdning",
   "pleje",
